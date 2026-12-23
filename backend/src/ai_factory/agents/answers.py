@@ -91,6 +91,9 @@ def ask_code(gateway: ModelGateway, question: Question, check: Callable[[str], l
     return accepted[-1]
 
 
+_BRIEFLY = "Answer directly and briefly. A previous answer was too long and never ended."
+
+
 def _converse(
     gateway: ModelGateway,
     question: Question,
@@ -99,7 +102,8 @@ def _converse(
     correction: str,
     schema: dict[str, Any] | None = None,
 ) -> None:
-    messages: tuple[ChatMessage, ...] = (ChatMessage("user", question.prompt),)
+    asked = ChatMessage("user", question.prompt)
+    messages: tuple[ChatMessage, ...] = (asked,)
     issues: list[str] = []
     for attempt in range(1, gateway.options.limits.attempts_per_answer + 1):
         completion, call = gateway.ask(
@@ -117,14 +121,17 @@ def _converse(
         if completion.truncated:
             limit = completion.completion_tokens
             issues = [f"The answer was cut off after {limit} tokens. Be concise and finish it."]
-        else:
-            issues = check(completion.text)
+            gateway.store(call, issues)
+            # An endless answer is not shown again: the model would go on with it.
+            messages = (ChatMessage("user", f"{question.prompt}\n\n{_BRIEFLY}"),)
+            continue
+        issues = check(completion.text)
         gateway.store(call, issues)
         if not issues:
             return
         listed = "\n".join(f"- {issue}" for issue in issues[:MAX_REPORTED_ISSUES])
         messages = (
-            ChatMessage("user", question.prompt),
+            asked,
             ChatMessage("assistant", completion.text),
             ChatMessage(
                 "user", f"Your answer was checked and has problems:\n{listed}\n\n{correction}"

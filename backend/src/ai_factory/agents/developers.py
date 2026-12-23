@@ -20,6 +20,11 @@ from ai_factory.quality.python_imports import add_missing_imports, modules_of
 from ai_factory.quality.tidy import exports_of, tidy
 from ai_factory.workspace.files import Change, ProjectFiles
 
+LONGEST_BACKEND_FILE = 2000
+LONGEST_FRONTEND_FILE = 4000
+"""In tokens. The longest files of the first real run had 536 and 1401. Without a limit that fits,
+an answer that goes round in circles takes minutes to be discovered."""
+
 _TIDY_ROUNDS = 3
 """Removing a value can leave an import without use, so once is not always enough."""
 
@@ -130,9 +135,10 @@ def _produce(bench: Workbench, order: Order, purpose: str, prompt: str) -> Chang
                 break
         return explain(problems, checked)
 
+    longest = LONGEST_BACKEND_FILE if unit.kind.is_backend else LONGEST_FRONTEND_FILE
     ask_code(
         bench.gateway,
-        question(author, purpose, prompt, task_id=order.task_id, max_output_tokens=6000),
+        question(author, purpose, prompt, task_id=order.task_id, max_output_tokens=longest),
         check,
     )
     return bench.files.describe(unit.path, original, author=author)

@@ -37,11 +37,13 @@ every weakness that it showed (seven of the platform, one of the design) is corr
 The second run failed in the analysis: the model wrote one requirement twice in its four attempts, and
 the platform sent the whole document back each time. Now it leaves the repetition out by itself.
 
-The run that will be published is the third one, from the beginning, started on 2026-12-23 at 19:42:
-`run_01maj3c74gep4w5jzb`. Its results will be written in the README, whatever they are. Analysis, design
-and plan ended after 20 minutes of work, and it is developing. On the way, five rules of the platform
-were corrected: tables for what is calculated, reports that only repeat a list, notes rejected
-because of how their task was named, repeated requirements, and the clock of the dashboard.
+The run that will be published is the fourth one, from the beginning, started on 2026-12-23 at 20:29:
+`run_01maj61pjhpk34zsje`. Its results will be written in the README, whatever they are.
+
+The three before it were useful to correct the platform, and they are still in the history of the
+project. The first was cancelled during the corrections, the second failed because one requirement
+was repeated, and the third was cancelled while it was developing: its design asked people to type
+the number of a category, and no rule noticed. Now there is one.
 
 ## Next steps, in order
 

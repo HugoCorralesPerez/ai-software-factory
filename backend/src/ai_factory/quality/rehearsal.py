@@ -6,8 +6,10 @@ field that does not exist or miscounts a list goes back to its author with the r
 """
 
 import math
+import re
 
 from ai_factory.domain.blueprint import Blueprint, Endpoint, Entity, Report, ReportField
+from ai_factory.domain.requirements import AcceptanceCriterion
 from ai_factory.quality.oracle import Answer, ContractOracle, Record, Scalar
 from ai_factory.quality.scenarios import (
     AcceptanceDraft,
@@ -46,6 +48,12 @@ def review_acceptance(
     for scenario in draft.scenarios:
         issues += [f"'{scenario.title}': {i}" for i in review_scenario(blueprint, scenario)]
     return issues
+
+
+def unproved_figures(draft: AcceptanceDraft, criteria: list[AcceptanceCriterion]) -> list[str]:
+    """Criteria that expect a figure and only have interface tests, which do not check figures."""
+    only_seen = {i.criterion for i in draft.interface} - {s.criterion for s in draft.scenarios}
+    return [c.id for c in criteria if c.id in only_seen and re.search(r"\d", c.then)]
 
 
 def review_scenario(blueprint: Blueprint, scenario: ScenarioDraft) -> list[str]:

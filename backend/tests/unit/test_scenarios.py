@@ -273,3 +273,9 @@ def test_the_contract_is_described_with_its_rules() -> None:
     assert "list_books (filters: status, author_id" in text
     assert "get_monthly_acquisitions(month: month)" in text
     assert "by_author: list of { author, book_count, total_spent }" in text
+
+
+@pytest.mark.parametrize("name", ["AC-1.1", "AC-1.1 Given an author", " AC-1.1: the price"])
+def test_a_criterion_can_be_named_with_its_sentence(name: str) -> None:
+    assert ManualCheckDraft(criterion=name, reason="Only a person can say").criterion == "AC-1.1"
+    assert ManualCheckDraft(criterion="FR-1", reason="Not a criterion").criterion == "FR-1"

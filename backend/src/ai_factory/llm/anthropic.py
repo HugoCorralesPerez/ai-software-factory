@@ -20,9 +20,11 @@ from ai_factory.llm.base import (
 
 if TYPE_CHECKING:
     from anthropic import Anthropic
-    from anthropic.types import MessageParam, OutputConfigParam
+    from anthropic.types.beta import BetaMessageParam, BetaOutputConfigParam
 
 _USABLE_STOP_REASONS = frozenset({"end_turn", "max_tokens", "stop_sequence"})
+_FALLBACK_BETA = "server-side-fallback-2026-07-01"
+"""If a safety filter declines a request by mistake, the service repeats it with another model."""
 
 
 class AnthropicProvider:
@@ -56,26 +58,28 @@ class AnthropicProvider:
 
         started = time.monotonic()
         # Temperature is not sent: current Claude models reject sampling parameters.
-        output_config: OutputConfigParam = {"effort": "high" if request.reasoning else "medium"}
+        output_config: BetaOutputConfigParam = {"effort": "high" if request.reasoning else "medium"}
         if request.schema is not None:
             output_config["format"] = {
                 "type": "json_schema",
                 "schema": portable_schema(request.schema),
             }
-        messages: list[MessageParam] = [
+        messages: list[BetaMessageParam] = [
             {"role": "user", "content": m.content}
             if m.role == "user"
             else {"role": "assistant", "content": m.content}
             for m in request.messages
         ]
         try:
-            with client.messages.stream(
+            with client.beta.messages.stream(
                 model=request.model,
                 # Thinking tokens count towards the limit, so leave room for them.
                 max_tokens=request.max_output_tokens + 16_000,
                 system=request.system,
                 messages=messages,
                 output_config=output_config,
+                betas=[_FALLBACK_BETA],
+                fallbacks="default",
             ) as stream:
                 for count, _ in enumerate(stream, start=1):
                     check_stop()

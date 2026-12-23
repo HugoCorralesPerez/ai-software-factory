@@ -1,8 +1,11 @@
 """Provider-neutral vocabulary for talking to a language model."""
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
+
+from ai_factory.domain.errors import LLMError
 
 StopCheck = Callable[[], None]
 """Called between chunks; raises to abandon the request (cancellation, shutdown, time limit)."""
@@ -84,6 +87,19 @@ class LLMProvider(Protocol):
     ) -> Completion: ...
 
     def status(self) -> ProviderStatus: ...
+
+
+def read_chunk(raw: str) -> dict[str, Any]:
+    """One piece of a streamed answer."""
+    try:
+        chunk = json.loads(raw)
+    except ValueError as error:
+        raise LLMError(
+            "The model server sent something that is not JSON", retryable=True
+        ) from error
+    if not isinstance(chunk, dict):
+        raise LLMError("The model server sent an unexpected answer", retryable=True)
+    return chunk
 
 
 def portable_schema(schema: dict[str, Any]) -> dict[str, Any]:

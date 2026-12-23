@@ -91,6 +91,7 @@ class ModelGateway:
         )
         completion = self._complete(request, prompt)
         call = self._record(prompt, status="ok")
+        call.model = completion.model  # a hosted service may answer with another one
         call.response = completion.text
         call.prompt_tokens = completion.prompt_tokens
         call.completion_tokens = completion.completion_tokens

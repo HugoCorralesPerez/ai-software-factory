@@ -24,6 +24,7 @@ from ai_factory.domain.blueprint import (
     normalise_currency,
 )
 from ai_factory.domain.requirements import Draft, RequirementsSpec
+from ai_factory.domain.technologies import kept_in_the_browser
 from ai_factory.generator.scaffold import TEMPLATE_DIR
 from ai_factory.security.injection import as_data
 
@@ -58,6 +59,8 @@ parameters. Do not define reports that only list records: that already exists.
 - The description is the specification for the developer: say exactly which records count, naming \
 the stored fields and their values, how each figure is calculated, in which order lists come, and \
 what is returned when there is no data.
+- Every figure always has a value, never null. With nothing to count it is 0, or the item is left \
+out of the list.
 - Figures for each category, product or person go in a list with one item for each of them.
 - A list that feeds a chart has one text field (the category or the month) and its numbers.
 - If the application needs no calculated figures, the list of reports is empty."""
@@ -139,7 +142,10 @@ def design(
             max_output_tokens=6000,
         ),
         InterfaceDraft,
-        lambda draft: _issues(lambda review: build_pages(draft, entities, reports, review)),
+        lambda draft: [
+            *_issues(lambda review: build_pages(draft, entities, reports, review)),
+            *_misplaced_data(draft),
+        ],
     )
     review = Review()
     pages = build_pages(interface, entities, reports, review)
@@ -167,6 +173,16 @@ def _issues(build: Callable[[Review], object]) -> list[str]:
     review = Review()
     build(review)
     return review.issues
+
+
+def _misplaced_data(draft: InterfaceDraft) -> list[str]:
+    texts = {f"The decision '{item.title}'": item.decision for item in draft.decisions}
+    texts |= {f"The risk '{item}'": item for item in draft.risks}
+    return [
+        f"{what} supposes that data is kept in the browser. The server keeps it in SQLite."
+        for what, text in texts.items()
+        if kept_in_the_browser(text)
+    ]
 
 
 def application_name(raw: str) -> str:

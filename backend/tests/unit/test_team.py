@@ -117,6 +117,18 @@ def test_the_architect_builds_a_blueprint_in_three_steps(
     assert (blueprint.app_name, blueprint.slug) == ("Library Desk", "library-desk")
 
 
+def test_the_design_cannot_move_the_data_to_the_browser(database: Database, tmp_path: Path) -> None:
+    confused = json.loads(architect.example("interface"))
+    confused["decisions"][0]["decision"] = "A SQLite file in the browser's local storage."
+    confused["risks"] = ["Local storage is not encrypted."]
+    steps = [architect.example(part) for part in ("data", "reports", "interface")]
+    provider = ScriptedProvider([*steps[:2], json.dumps(confused), steps[2]])
+    architect.design(make_bench(database, provider, tmp_path), BRIEF, REQUIREMENTS)
+    complaint = provider.requests[3].messages[-1].content
+    assert "The server keeps it in SQLite" in complaint
+    assert "The risk 'Local storage is not encrypted.'" in complaint
+
+
 def test_an_impossible_design_goes_back_with_the_reason(database: Database, tmp_path: Path) -> None:
     broken = json.loads(architect.example("data"))
     broken["entities"][1]["fields"][-1]["references"] = "Publisher"

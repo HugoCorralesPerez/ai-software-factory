@@ -4,7 +4,6 @@ Uses the native ``/api/chat`` endpoint instead of the OpenAI-compatible one beca
 context window, the reasoning switch, grammar-constrained output and real token counts.
 """
 
-import json
 import time
 from typing import Any
 
@@ -19,6 +18,7 @@ from ai_factory.llm.base import (
     ProviderStatus,
     StopCheck,
     portable_schema,
+    read_chunk,
 )
 
 
@@ -62,7 +62,7 @@ class OllamaProvider:
                     check_stop()
                     if not line:
                         continue
-                    chunk = json.loads(line)
+                    chunk = read_chunk(line)
                     if "error" in chunk:
                         raise LLMError(f"Ollama: {chunk['error']}", retryable=True)
                     message = chunk.get("message", {})

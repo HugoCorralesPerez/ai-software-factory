@@ -12,6 +12,7 @@ import psutil
 import pytest
 
 from ai_factory.sandbox import Execution, Limits, Outcome, Sandbox, SandboxSpec, select_sandbox
+from ai_factory.sandbox.toolchain import python_files, python_programs
 
 pytestmark = pytest.mark.sandbox
 
@@ -39,8 +40,8 @@ def spec(workspace: Path, code: str, *, port: int | None = None, **limits: float
         cwd=workspace,
         workspace=workspace,
         writable=[workspace / "data"],
-        readable=[Path(sys.base_prefix)],
-        executable=[PYTHON],
+        readable=python_files(),
+        executable=python_programs(),
         port=port,
         limits=Limits(**({"seconds": 20} | limits)),  # type: ignore[arg-type]
     )

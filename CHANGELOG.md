@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- The sandbox did not let the Python from python.org or Homebrew start, so no generated application
+  could be tested with it. GitHub Actions found it; the Python that uv installs was not affected.
 - The search for secrets of the workflow took the made-up password of a test for a real one.
 
 ### Changed

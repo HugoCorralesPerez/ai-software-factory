@@ -66,12 +66,12 @@ class Toolchain:
 
     @property
     def readable(self) -> tuple[Path, ...]:
-        return (self.root, Path(sys.base_prefix), *_library_directories(self.node))
+        return (self.root, *python_files(), *_library_directories(self.node))
 
     @property
     def executable(self) -> tuple[Path, ...]:
         return (
-            Path(sys.base_prefix) / "bin",
+            *python_programs(),
             self.root / "python" / "bin",
             self.node_modules,
             self.node,
@@ -167,6 +167,23 @@ def _lock_key() -> str:
     return digest.hexdigest()[:16]
 
 
+def python_files() -> tuple[Path, ...]:
+    """What the Python that runs the platform needs to read."""
+    prefix = Path(sys.base_prefix)
+    return (prefix, *_library_directories(prefix.resolve()))
+
+
+def python_programs() -> tuple[Path, ...]:
+    """What has to be executed for that Python to start.
+
+    In the one from python.org or Homebrew the command is a launcher, and the interpreter is an
+    application kept elsewhere in the same installation.
+    """
+    prefix = Path(sys.base_prefix)
+    interpreter = prefix / "Resources" / "Python.app" / "Contents" / "MacOS" / "Python"
+    return (prefix / "bin", *([interpreter] if interpreter.exists() else []))
+
+
 def find_node() -> Path:
     path = shutil.which("node")
     if path is None:
@@ -192,10 +209,10 @@ def _node_version(node: Path) -> str:
     return result.stdout.strip().removeprefix("v")
 
 
-def _library_directories(node: Path) -> list[Path]:
-    """Shared libraries of a Node.js installed with Homebrew live outside its own folder."""
+def _library_directories(program: Path) -> list[Path]:
+    """Shared libraries of what is installed with Homebrew live outside its own folder."""
     for prefix in (Path("/opt/homebrew"), Path("/usr/local")):
-        if node.is_relative_to(prefix / "Cellar"):
+        if program.is_relative_to(prefix / "Cellar"):
             return [d for d in (prefix / "Cellar", prefix / "opt", prefix / "lib") if d.exists()]
     return []
 

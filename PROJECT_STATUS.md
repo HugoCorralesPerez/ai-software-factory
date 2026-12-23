@@ -38,14 +38,14 @@ Updated on 2026-12-23. Version 0.1.0.
 | 14 | The application works on its own | Verified | `make install`, `build`, `start`, `lint` and `test` in another folder |
 | 15 | The demonstration works from end to end | Verified, with help | The run was completed, but the platform was corrected and restarted while it went on. See below |
 | 16 | The documentation is professional | Written | Whoever reads it has the last word |
-| 17 | GitHub Actions runs the checks | **Partly verified** | Three of its four jobs pass on GitHub: backend, interface, and dependencies with the search for secrets. The fourth needs a Mac, and GitHub had none free: it was cancelled after 15 minutes in the queue, without starting. Its tests pass on the computer of the project |
+| 17 | GitHub Actions runs the checks | **Partly verified** | Three of its four jobs pass on GitHub: backend, interface, and dependencies with the search for secrets. The fourth, on a Mac, ran once and failed 84 of 146 tests: the sandbox did not let the Python of that machine start. The cause is corrected and the 146 tests pass on the computer of development with a Python of the same kind; the job has not run again since |
 | 18 | The limitations are documented | Verified | [README](README.md#current-limitations), and the list below |
 
 ## Not verified
 
 - **A whole run without touching anything, with the final version.** The recorded one was also the test
   of the platform. Its phases have all worked with a real model, but not in one go.
-- The job of GitHub Actions that needs a Mac: the sandbox, the generated application and whole runs.
+- The job of GitHub Actions that needs a Mac, after the correction of the sandbox.
 - OpenAI-compatible servers and Claude: only tested against a simulated server.
 - The stops to approve the requirements and the architecture: tested with a scripted model, never used
   in a real run.

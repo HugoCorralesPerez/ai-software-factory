@@ -2,11 +2,18 @@
 
 import inspect
 import json
+import sys
+from pathlib import Path
 
 import pytest
 
 from ai_factory.documents import manual
-from ai_factory.sandbox.toolchain import NODE_MANIFEST, SUPPORTED_NODE, supports_node
+from ai_factory.sandbox.toolchain import (
+    NODE_MANIFEST,
+    SUPPORTED_NODE,
+    python_programs,
+    supports_node,
+)
 
 
 @pytest.mark.parametrize(
@@ -28,3 +35,15 @@ def test_the_documents_and_the_template_say_the_same() -> None:
     assert engines["node"] == "^22.22.2 || ^24.15.0 || >=26.0.0"
     assert SUPPORTED_NODE in (NODE_MANIFEST.parents[1] / "Makefile").read_text()
     assert SUPPORTED_NODE in inspect.getsource(manual)
+
+
+def test_the_interpreter_behind_a_launcher_can_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sys, "base_prefix", str(tmp_path))
+    assert python_programs() == (tmp_path / "bin",)
+
+    interpreter = tmp_path / "Resources" / "Python.app" / "Contents" / "MacOS" / "Python"
+    interpreter.parent.mkdir(parents=True)
+    interpreter.touch()
+    assert python_programs() == (tmp_path / "bin", interpreter)

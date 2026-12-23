@@ -6,7 +6,7 @@ agent adds what needs judgement: what whoever develops each task has to watch ou
 """
 
 import re
-from typing import Annotated, Any
+from typing import Annotated
 
 from pydantic import BeforeValidator, Field
 
@@ -23,6 +23,7 @@ from ai_factory.domain.requirements import (
     Priority,
     RequirementsSpec,
     ShortText,
+    identifier,
     shorten_to,
 )
 from ai_factory.domain.states import RunState
@@ -37,21 +38,15 @@ from ai_factory.generator.units import (
 
 ROLE = AgentRole.PLANNER
 
-_KEY = re.compile(r"(?:BE|FE)-\d+")
+_KEY = r"(?:BE|FE)-\d+"
 
 
-def _only_the_key(value: Any) -> Any:
-    """``BE-1 Database models. Define the tables...`` names the task as well as ``BE-1``."""
-    match = _KEY.match(value.strip()) if isinstance(value, str) else None
-    return match[0] if match else value
-
-
-def _without_the_key(value: Any) -> Any:
-    return re.sub(rf"^\s*{_KEY.pattern}\s*[:.-]\s*", "", value) if isinstance(value, str) else value
+def _without_the_key(value: object) -> object:
+    return re.sub(rf"^\s*{_KEY}\s*[:.-]\s*", "", value) if isinstance(value, str) else value
 
 
 class TaskNotesDraft(Draft):
-    task: Annotated[ShortText, BeforeValidator(_only_the_key)]
+    task: Annotated[ShortText, identifier(_KEY)]
     notes: Annotated[str, Field(max_length=500), shorten_to(500), BeforeValidator(_without_the_key)]
 
 

@@ -24,6 +24,17 @@ def shorten_to(limit: int) -> BeforeValidator:
     return BeforeValidator(shorten)
 
 
+def identifier(pattern: str) -> BeforeValidator:
+    """Keep the identifier when a model copies the whole line: ``BE-1 Database models. Define``."""
+    start = re.compile(rf"\s*({pattern})\b")
+
+    def only(value: object) -> object:
+        match = start.match(value) if isinstance(value, str) else None
+        return match[1] if match else value
+
+    return BeforeValidator(only)
+
+
 ShortText = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=2, max_length=160),

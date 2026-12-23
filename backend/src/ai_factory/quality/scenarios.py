@@ -13,8 +13,10 @@ from pydantic import Field
 
 from ai_factory.domain import naming
 from ai_factory.domain.blueprint import Blueprint, EntityField
-from ai_factory.domain.requirements import Draft, Sentence, ShortText
+from ai_factory.domain.requirements import Draft, Sentence, ShortText, identifier
 from ai_factory.quality.oracle import Scalar
+
+CriterionId = Annotated[ShortText, identifier(r"AC-\d+\.\d+")]
 
 
 class ValueDraft(Draft):
@@ -37,18 +39,18 @@ class StepDraft(Draft):
 
 
 class ScenarioDraft(Draft):
-    criterion: ShortText
+    criterion: CriterionId
     title: ShortText
     steps: Annotated[list[StepDraft], Field(min_length=1, max_length=10)]
 
 
 class InterfaceEvidenceDraft(Draft):
-    criterion: ShortText
+    criterion: CriterionId
     tests: Annotated[list[str], Field(min_length=1, max_length=4)]
 
 
 class ManualCheckDraft(Draft):
-    criterion: ShortText
+    criterion: CriterionId
     reason: Sentence
 
 

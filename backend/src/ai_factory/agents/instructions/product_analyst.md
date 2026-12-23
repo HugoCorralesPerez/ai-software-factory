@@ -20,5 +20,7 @@ What is already decided:
   no e-mail and no external services. If the customer asks for any of those, list it as out of scope.
 - The application has its own server, which keeps everything in a database. Data is still there after
   closing the browser or restarting the computer, for any date. Nothing is stored in the browser.
+- The application starts empty: the person who uses it adds the first records, and the options of
+  each list too.
 - The technologies and the automated tests are the business of the developers. They are not
   functional requirements, even if the customer mentions them.

@@ -5,15 +5,16 @@ import zipfile
 
 import pytest
 
-from ai_factory.agents.profiles import AgentRole
+from ai_factory.agents.profiles import PLATFORM, AgentRole
 from ai_factory.config import Settings
 from ai_factory.domain.states import RunActivity, RunState, TaskStatus
 from ai_factory.orchestrator.context import RunContext
 from ai_factory.orchestrator.engine import RunEngine
 from ai_factory.orchestrator.journal import RunJournal
 from ai_factory.persistence.database import Database
-from ai_factory.persistence.models import Application
+from ai_factory.persistence.models import Application, Finding
 from ai_factory.preferences import Limits, RunOptions
+from ai_factory.quality.audit import OPINION
 from ai_factory.sandbox.base import Sandbox
 from ai_factory.sandbox.toolchain import Toolchain
 from tests.support import library
@@ -22,6 +23,7 @@ from tests.support.platform import make_context
 from tests.support.records import add_run
 
 AUTHORS = "backend/app/services/authors.py"
+BOOKS_PAGE = "frontend/src/pages/BooksPage.tsx"
 BOOKS_TABLE = "backend/app/models/books.py"
 
 
@@ -103,6 +105,43 @@ def test_a_run_survives_a_defect_and_a_restart(factory: Factory) -> None:
     assert {"README.md", "docs/USER_GUIDE.md", "frontend/dist/index.html", AUTHORS} <= names
     assert not any("node_modules" in name or ".sandbox" in name for name in names)
     assert "verified" in delivery.lower()
+
+
+def test_a_newer_check_sends_a_later_phase_back(factory: Factory) -> None:
+    """Seen in a real run: the charts nobody designed passed every test there was."""
+    model = Librarian()
+    journal = add_run(factory.database)
+    ctx = factory.context(journal, model)
+    model.before_answering = lambda name: ctx.stop.interrupt() if name == "guide" else None
+    RunEngine(ctx).execute()
+    assert journal.run().state == RunState.DOCUMENTING
+
+    # As if the platform that wrote this page and reviewed it had not known better.
+    figure, files = '<StatCard label="Books" value="3" />', ctx.bench.files
+    code = files.read(BOOKS_PAGE).replace("<FilterBar>", f"{figure}\n      <FilterBar>")
+    change = files.write(
+        BOOKS_PAGE, code.replace("RowActions,", "RowActions, StatCard,", 1), author=PLATFORM
+    )
+    assert change is not None
+    journal.file_change(change, origin="agent", reason="Older rules", task_id=None)
+    remark = Finding(
+        agent=AgentRole.CODE_REVIEWER,
+        source=OPINION,
+        category="logic",
+        severity="high",
+        title="The number is invented",
+        description="It is always 3.",
+        path=BOOKS_PAGE,
+        evidence=figure,
+        recommendation="Count the books.",
+    )
+    journal.replace_findings(AgentRole.CODE_REVIEWER, [remark])
+
+    model.before_answering = lambda _: None
+    factory.work(journal, model)
+    assert (journal.run().state, journal.run().error) == (RunState.COMPLETED, None)
+    assert [(a.path, a.outcome) for a in journal.fix_attempts()] == [(BOOKS_PAGE, "fixed")]
+    assert journal.open_findings() == []
 
 
 def test_an_application_with_a_defect_is_never_called_done(factory: Factory) -> None:

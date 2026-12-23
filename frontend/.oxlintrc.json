@@ -1,0 +1,12 @@
+{
+  "plugins": ["react", "typescript", "jsx-a11y"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react/no-danger": "error",
+    "typescript/no-explicit-any": "error",
+    "no-debugger": "error"
+  },
+  "env": { "browser": true }
+}

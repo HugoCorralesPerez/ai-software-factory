@@ -1,0 +1,243 @@
+@import "tailwindcss";
+@import "@fontsource-variable/archivo/standard.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
+@import "./controls.css";
+@import "./line.css";
+@import "./prose.css";
+
+/*
+ * "Night shift": the factory floor when everybody has gone home. Dark, cool and quiet, except for
+ * the place where work is going on, which is warm. Colour always means something:
+ *
+ *   hot    work in progress, and the main action of a page
+ *   ok     confirmed by a test or a check
+ *   doubt  done, but nobody has confirmed it yet
+ *   bad    failed
+ */
+@theme {
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --color-floor: #0a1013;
+  --color-surface: #0e1519;
+  --color-raised: #151f24;
+  --color-edge: rgb(190 225 235 / 0.11);
+  --color-edge-strong: rgb(190 225 235 / 0.2);
+
+  --color-text: #e9f1f2;
+  --color-muted: #a3b4b9;
+  --color-faint: #80939a;
+
+  --color-hot: #ffa14a;
+  --color-hot-mark: #e08a33;
+  --color-ok: #45cfc1;
+  --color-ok-mark: #19b0a4;
+  --color-doubt: #d9c874;
+  --color-doubt-mark: #b9a552;
+  --color-bad: #ff828b;
+  --color-bad-mark: #ea4f5c;
+
+  --radius-control: 9px;
+  --radius-panel: 16px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-rise: rise 420ms var(--ease-out) both;
+  --animate-arrive: arrive 320ms var(--ease-out) both;
+  --animate-breathe: breathe 1.8s ease-in-out infinite;
+}
+
+@layer base {
+  html {
+    background: var(--color-floor);
+    color: var(--color-text);
+    scrollbar-color: rgb(190 225 235 / 0.22) transparent;
+  }
+
+  body {
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100dvh;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-stretch: 114%;
+    font-weight: 620;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+
+  h1 {
+    font-size: clamp(1.75rem, 1.2rem + 1.8vw, 2.5rem);
+    font-stretch: 120%;
+    letter-spacing: -0.028em;
+    line-height: 1.08;
+  }
+
+  code,
+  kbd,
+  pre {
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+  }
+
+  /* Code is shown as it is written: "!=" must not look like another character. */
+  code,
+  kbd,
+  pre,
+  .code,
+  .font-mono {
+    font-variant-ligatures: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-hot);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  ::selection {
+    background: rgb(255 161 74 / 0.32);
+  }
+
+  /* A number that changes should not move what is next to it. */
+  table,
+  time,
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+    background-color: rgb(255 161 74 / 0.12);
+  }
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/*
+ * Something wider than its place. Its edges fade while there is more to see in that direction.
+ * Browsers without scroll-driven animations simply show the edge.
+ */
+@property --before {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --after {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@utility sideways {
+  overflow-x: auto;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--before),
+    black calc(100% - var(--after)),
+    transparent
+  );
+  animation: sideways linear both;
+  animation-timeline: scroll(self inline);
+}
+
+@keyframes sideways {
+  0% {
+    --before: 0px;
+    --after: 40px;
+  }
+  8% {
+    --before: 40px;
+  }
+  92% {
+    --after: 40px;
+  }
+  100% {
+    --before: 40px;
+    --after: 0px;
+  }
+}
+
+/* The hall: a drawing board on the floor, a cool window and, when something runs, the furnace. */
+.hall {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(60rem 34rem at 12% -12%, rgb(60 140 150 / 0.2), transparent 70%),
+    radial-gradient(52rem 30rem at 92% 108%, rgb(40 90 110 / 0.18), transparent 70%),
+    var(--color-floor);
+}
+
+.hall::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgb(190 225 235 / 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(190 225 235 / 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(90rem 50rem at 60% 0%, black, transparent 75%);
+}
+
+.hall::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 1.6s ease;
+  background: radial-gradient(54rem 26rem at 78% -14%, rgb(255 125 46 / 0.24), transparent 72%);
+}
+
+.hall[data-warm="true"]::after {
+  opacity: 1;
+}
+
+@utility glass {
+  background: linear-gradient(180deg, rgb(200 230 240 / 0.065), rgb(200 230 240 / 0.028));
+  border: 1px solid var(--color-edge);
+  border-radius: var(--radius-panel);
+  box-shadow:
+    inset 0 1px 0 rgb(220 240 245 / 0.07),
+    0 18px 40px -28px rgb(0 0 0 / 0.8);
+  backdrop-filter: blur(18px) saturate(1.25);
+}
+
+/* Diagonal strokes are how a drawing says "this part is not settled". */
+@utility hatched {
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--color-doubt-mark) 0 1.5px,
+    transparent 1.5px 4.5px
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}

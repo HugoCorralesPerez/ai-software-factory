@@ -1,0 +1,186 @@
+/* Documents written by the agents, and code. */
+
+.prose {
+  color: #cfdbde;
+  overflow-wrap: anywhere;
+}
+
+.prose > :not(.wide) {
+  max-width: 78ch;
+}
+
+.prose > :first-child {
+  margin-top: 0;
+}
+
+.prose h1,
+.prose h2,
+.prose h3,
+.prose h4,
+.prose strong {
+  color: var(--color-text);
+}
+
+.prose h1 {
+  margin: 0 0 1rem;
+  font-size: 1.6rem;
+}
+
+.prose h2,
+.prose h3 {
+  scroll-margin-top: 1.5rem;
+}
+
+.prose h2 {
+  margin: 2.2rem 0 0.7rem;
+  font-size: 1.2rem;
+}
+
+.prose h3,
+.prose h4 {
+  margin: 1.5rem 0 0.4rem;
+  font-size: 1rem;
+}
+
+.prose p,
+.prose ul,
+.prose ol,
+.prose pre,
+.prose blockquote,
+.prose .table-scroll {
+  margin: 0.75rem 0;
+}
+
+.prose ul,
+.prose ol {
+  padding-left: 1.3rem;
+}
+
+.prose ul {
+  list-style: disc;
+}
+
+.prose ol {
+  list-style: decimal;
+}
+
+.prose li {
+  margin: 0.25rem 0;
+}
+
+.prose li::marker {
+  color: var(--color-faint);
+}
+
+.prose a {
+  color: var(--color-text);
+  text-decoration: underline;
+  text-decoration-color: rgb(255 161 74 / 0.6);
+  text-underline-offset: 0.2em;
+}
+
+.prose strong {
+  font-weight: 620;
+}
+
+.prose blockquote {
+  padding-left: 1rem;
+  border-left: 2px solid var(--color-edge-strong);
+  color: var(--color-muted);
+}
+
+.prose :not(pre) > code {
+  padding: 0.1em 0.35em;
+  border-radius: 5px;
+  background: rgb(200 230 240 / 0.08);
+  color: var(--color-text);
+}
+
+.prose pre {
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  border: 1px solid var(--color-edge);
+  border-radius: 10px;
+  background: rgb(4 9 11 / 0.55);
+}
+
+.prose .table-scroll {
+  overflow-x: auto;
+}
+
+.prose table {
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.prose th {
+  padding: 0 0.9rem 0.45rem 0;
+  color: var(--color-faint);
+  font-weight: 480;
+  text-align: left;
+}
+
+.prose td {
+  padding: 0.5rem 0.9rem 0.5rem 0;
+  border-top: 1px solid var(--color-edge);
+  vertical-align: top;
+}
+
+.prose img {
+  max-width: 100%;
+  border: 1px solid var(--color-edge);
+  border-radius: 10px;
+}
+
+.prose hr {
+  margin: 2rem 0;
+  border-color: var(--color-edge);
+}
+
+.code {
+  color: #cfdbde;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.65;
+  tab-size: 4;
+}
+
+.hljs-comment,
+.hljs-quote,
+.hljs-meta {
+  color: #7d9198;
+}
+
+.hljs-keyword,
+.hljs-literal,
+.hljs-selector-tag,
+.hljs-name,
+.hljs-tag {
+  color: #8fc9e6;
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-addition {
+  color: #86d6c5;
+}
+
+.hljs-number,
+.hljs-attr,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-selector-class {
+  color: #f0b983;
+}
+
+.hljs-title,
+.hljs-section,
+.hljs-built_in,
+.hljs-type {
+  color: #f3f7f7;
+}
+
+.hljs-deletion {
+  color: #f3a1a6;
+}

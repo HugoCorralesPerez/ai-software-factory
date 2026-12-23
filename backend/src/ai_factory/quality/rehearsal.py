@@ -194,7 +194,7 @@ class _Rehearsal:
         if isinstance(actual, dict | list):
             return "it must lead to a single value."
         expected = self._resolve(check.equals)
-        if _equal(actual, expected):
+        if same_value(actual, expected):
             return None
         return f"the contract gives {actual!r}, not {check.equals!r}."
 
@@ -220,7 +220,8 @@ def _explain(error: Exception, body: object) -> str:
     return str(error)
 
 
-def _equal(actual: Scalar, expected: Scalar) -> bool:
+def same_value(actual: Scalar, expected: Scalar) -> bool:
+    """Compare like the compiled tests do: cents matter, floating point noise does not."""
     if isinstance(actual, bool) or isinstance(expected, bool):
         return actual is expected
     if isinstance(actual, int | float) and isinstance(expected, int | float):

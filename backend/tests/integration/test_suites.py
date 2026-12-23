@@ -1,9 +1,5 @@
 """The suites say the truth: a correct application passes and each defect is caught and located."""
 
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass
-from pathlib import Path
-
 import pytest
 
 from ai_factory.agents.profiles import PLATFORM
@@ -15,37 +11,6 @@ from ai_factory.workspace.tools import ProjectTools
 from tests.support import library
 
 BLUEPRINT = library.load_blueprint()
-MakeTools = Callable[[Path], ProjectTools]
-
-
-@dataclass
-class Workspace:
-    files: ProjectFiles
-    tools: ProjectTools
-
-
-@pytest.fixture(scope="module")
-def formatted(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return tmp_path_factory.mktemp("formatted") / "project"
-
-
-@pytest.fixture
-def workspace(formatted: Path, make_tools: MakeTools, tmp_path: Path) -> Iterator[Workspace]:
-    """The reference application with the format of the project, fresh for each test."""
-    tools = make_tools(formatted)
-    if not formatted.exists():
-        library.write_project(formatted)
-        tools.ruff("Format", "check", "--fix", "--quiet", ".")
-        tools.ruff("Format", "format", "--quiet", ".")
-        source = tools.frontend / "src"
-        tools.node(
-            "Format", "prettier", ["--write", "src", "--log-level", "warn"], writable=[source]
-        )
-    files = ProjectFiles(formatted)
-    before = {path: files.read(path) for path in files.paths()}
-    yield Workspace(files, tools)
-    for path in files.paths():
-        files.restore(path, before.get(path))
 
 
 def edit(files: ProjectFiles, path: str, old: str, new: str) -> None:
@@ -54,8 +19,11 @@ def edit(files: ProjectFiles, path: str, old: str, new: str) -> None:
     files.write(path, source.replace(old, new, 1), author=PLATFORM)
 
 
-def test_the_reference_application_passes_every_suite(workspace: Workspace) -> None:
-    results = {suite.name: suite for suite in run_code_suites(workspace.tools, workspace.files)}
+def test_the_reference_application_passes_every_suite(reference_tools: ProjectTools) -> None:
+    results = {
+        suite.name: suite
+        for suite in run_code_suites(reference_tools, ProjectFiles(reference_tools.root))
+    }
     acceptance = results.pop(SuiteName.ACCEPTANCE)
     assert acceptance.status is SuiteStatus.NOT_RUN
     failures = [case for suite in results.values() for case in suite.failures]
@@ -93,11 +61,12 @@ OVERVIEW = "frontend/src/pages/OverviewPage.tsx"
     ],
 )
 def test_backend_defects_are_caught_and_located(
-    workspace: Workspace, path: str, old: str, new: str
+    reference_tools: ProjectTools, path: str, old: str, new: str
 ) -> None:
-    edit(workspace.files, path, old, new)
-    results = run_pytest(workspace.tools, workspace.files)
-    failures = analyse(BLUEPRINT, workspace.files, Report(tuple(results)).failures)
+    files = ProjectFiles(reference_tools.root)
+    edit(files, path, old, new)
+    results = run_pytest(reference_tools, files)
+    failures = analyse(BLUEPRINT, files, Report(tuple(results)).failures)
     assert failures, "the defect went unnoticed"
     assert all(path in failure.suspects for failure in failures)
     assert all(failure.test_source in failure.explain() for failure in failures)
@@ -114,10 +83,11 @@ def test_backend_defects_are_caught_and_located(
     ],
 )
 def test_frontend_defects_are_caught_and_located(
-    workspace: Workspace, path: str, old: str, new: str
+    reference_tools: ProjectTools, path: str, old: str, new: str
 ) -> None:
-    edit(workspace.files, path, old, new)
-    results = run_frontend(workspace.tools, workspace.files)
-    failures = analyse(BLUEPRINT, workspace.files, Report(tuple(results)).failures)
+    files = ProjectFiles(reference_tools.root)
+    edit(files, path, old, new)
+    results = run_frontend(reference_tools, files)
+    failures = analyse(BLUEPRINT, files, Report(tuple(results)).failures)
     assert failures, "the defect went unnoticed"
     assert all(path in failure.suspects for failure in failures)

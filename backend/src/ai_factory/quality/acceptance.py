@@ -11,9 +11,9 @@ from ai_factory.domain.blueprint import Blueprint
 from ai_factory.domain.requirements import RequirementsSpec
 from ai_factory.generator import typescript_tests
 from ai_factory.quality.oracle import Scalar
-from ai_factory.quality.results import CaseStatus, Report
-from ai_factory.quality.scenario_code import acceptance_path, scenario_tests
-from ai_factory.quality.scenarios import AcceptanceDraft
+from ai_factory.quality.results import Case, CaseStatus, Report
+from ai_factory.quality.scenario_code import acceptance_path, locate_check, scenario_tests
+from ai_factory.quality.scenarios import AcceptanceDraft, CheckDraft, ScenarioDraft
 
 _TEST_NAME = re.compile(r'^test\("((?:[^"\\]|\\.)*)"', re.MULTILINE)
 
@@ -28,11 +28,58 @@ class Revision(BaseModel):
     reason: str
 
 
+class CheckAddress(BaseModel):
+    """Where a check of a report lives inside the plan."""
+
+    requirement: str
+    scenario: int
+    step: int
+    check: int
+
+    @property
+    def key(self) -> str:
+        return f"{self.requirement}/{self.scenario}/{self.step}/{self.check}"
+
+
 class AcceptancePlan(BaseModel):
     """Everything the QA Engineer decided, by requirement."""
 
     drafts: dict[str, AcceptanceDraft] = {}
     revisions: list[Revision] = []
+    recalculated: list[str] = []
+    """Checks whose expected value was worked out a second time. Each one only once."""
+
+    def scenario(self, address: CheckAddress) -> ScenarioDraft:
+        return self.drafts[address.requirement].scenarios[address.scenario]
+
+    def check(self, address: CheckAddress) -> CheckDraft:
+        return self.scenario(address).steps[address.step].checks[address.check]
+
+    def with_value(self, address: CheckAddress, value: Scalar) -> "AcceptancePlan":
+        """A copy of the plan where one check expects something else."""
+        copy = self.model_copy(deep=True)
+        copy.check(address).equals = value
+        return copy
+
+    def find_report_check(
+        self, blueprint: Blueprint, source: str, case: Case
+    ) -> CheckAddress | None:
+        """The check of a report that made a test fail, if that is what happened."""
+        for requirement, draft in self.drafts.items():
+            names = scenario_tests(draft.scenarios)
+            if case.file != acceptance_path(requirement) or case.name not in names:
+                continue
+            found = locate_check(source, case.name, case.line or 0)
+            if found is None or found[1] is None:
+                return None
+            index = names.index(case.name)
+            operation = draft.scenarios[index].steps[found[0]].operation
+            endpoint = next(e for e in blueprint.endpoints if e.operation == operation)
+            if blueprint.report(endpoint.source) is not None:
+                return CheckAddress(
+                    requirement=requirement, scenario=index, step=found[0], check=found[1]
+                )
+        return None
 
     def evidence(self, blueprint: Blueprint) -> dict[str, tuple[str, ...]]:
         """Criteria that each test proves, by ``file::name``."""

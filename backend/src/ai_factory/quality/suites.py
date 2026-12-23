@@ -160,6 +160,7 @@ def _collection_error(error: dict[str, str]) -> Case:
         suite=_pytest_suite(path),
         name=_UNLOADABLE,
         status=CaseStatus.FAILED,
+        blocks_others=True,
         file=path,
         message=_first_lines("\n".join(line[1:].strip() for line in lines[-3:])),
         details=error["details"][-_MAX_DETAILS:],
@@ -268,6 +269,7 @@ def run_vitest(tools: ProjectTools, files: ProjectFiles) -> SuiteResult:
                     suite=name,
                     name=_UNLOADABLE,
                     status=CaseStatus.FAILED,
+                    blocks_others=True,
                     file=path,
                     message=_first_lines(text),
                     details=text[:_MAX_DETAILS],
@@ -314,7 +316,7 @@ def _source_frames(text: str) -> tuple[tuple[str, int], ...]:
 
 def _missing_frontend_tests(files: ProjectFiles, cases: list[Case]) -> list[str]:
     reported = {f"{case.file}::{case.name}" for case in cases}
-    broken = {c.file for c in cases if c.name == _UNLOADABLE}
+    broken = {c.file for c in cases if c.blocks_others}
     missing = []
     for path in files.paths():
         if not path.endswith((".test.tsx", ".test.ts")) or path in broken:

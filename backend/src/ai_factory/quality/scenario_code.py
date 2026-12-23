@@ -2,6 +2,7 @@
 
 import ast
 import re
+import textwrap
 
 from ai_factory.domain import naming
 from ai_factory.domain.blueprint import Blueprint, Endpoint
@@ -51,9 +52,10 @@ def compile_acceptance(
     imports.append("from fastapi.testclient import TestClient")
     if "pick(" in body:
         imports += ["", "from tests.support import pick"]
-    title = requirement.title.rstrip(".").replace('"', "'")
+    title = requirement.title.rstrip(".")
     return (
-        f'"""Acceptance tests of {requirement.id}: {title}."""\n\n'
+        _docstring(f"Acceptance tests of {requirement.id}: {title}.")
+        + "\n\n"
         + "\n".join(imports)
         + f"\n\n\n{body}\n"
     )
@@ -75,11 +77,21 @@ def locate_check(source: str, test: str, line: int) -> tuple[int, int | None] | 
     return None
 
 
+def _docstring(text: str, indent: str = "") -> str:
+    """Quote free text safely, within the line length of the project."""
+    safe = text.replace("\\", "/").replace('"', "'")
+    lines = textwrap.wrap(safe, width=94 - len(indent))
+    if len(lines) == 1:
+        return f'{indent}"""{lines[0]}"""'
+    body = f"\n{indent}".join(lines)
+    return f'{indent}"""{body}\n{indent}"""'
+
+
 def _test_function(blueprint: Blueprint, scenario: ScenarioDraft, name: str, sentence: str) -> str:
     operations = {endpoint.operation: endpoint for endpoint in blueprint.endpoints}
     lines = [
         f"def {name}(client: TestClient) -> None:",
-        f'    """{scenario.criterion}. {sentence.replace(chr(34), chr(39))}"""',
+        _docstring(f"{scenario.criterion}. {sentence}", indent="    "),
     ]
     saved: set[str] = set()
     for step in scenario.steps:

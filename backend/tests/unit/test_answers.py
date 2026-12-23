@@ -107,6 +107,11 @@ def test_meaning_is_checked_too(journal: RunJournal) -> None:
 def test_an_answer_cut_off_by_the_limit_is_never_accepted(journal: RunJournal) -> None:
     provider = ScriptedProvider(["```python\nx = 1\n```[cut]", "```python\nx = 2\n```"])
     assert ask_code(gateway(journal, provider), QUESTION, lambda _: []) == "x = 2\n"
+    # It is not shown to the model again: it would go on with it.
+    [asked_again] = provider.requests[1].messages
+    assert asked_again.content.startswith("Which colour?")
+    assert "never ended" in asked_again.content
+    assert "x = 1" not in asked_again.content
 
 
 def test_giving_up_keeps_the_reasons(journal: RunJournal) -> None:

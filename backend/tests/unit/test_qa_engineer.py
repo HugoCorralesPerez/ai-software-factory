@@ -67,6 +67,30 @@ def test_a_criterion_without_a_valid_test_is_declared_unproved(
     assert [m.criterion for m in draft.manual] == ["AC-2.1"]
 
 
+def test_an_interface_test_does_not_prove_a_figure(database: Database, tmp_path: Path) -> None:
+    requirements = REQUIREMENTS.model_copy(deep=True)
+    criterion = requirements.criteria_for(SPENDING.id)[0]
+    criterion.then = "the total of March is 12.5"
+    label = next(iter(interface_tests(BLUEPRINT)))
+    easy = json.dumps(
+        {
+            "scenarios": [],
+            "interface": [{"criterion": criterion.id, "tests": [label]}],
+            "manual": [],
+        }
+    )
+    provider = ScriptedProvider([easy, spending_draft()])
+    bench = make_bench(database, provider, tmp_path)
+    draft = qa_engineer.write_scenarios(bench, BLUEPRINT, requirements, SPENDING)
+    assert "interface tests do not check figures" in provider.requests[1].messages[-1].content
+    assert [s.criterion for s in draft.scenarios] == [criterion.id]
+
+    stubborn = make_bench(database, ScriptedProvider(lambda _: easy), tmp_path)
+    draft = qa_engineer.write_scenarios(stubborn, BLUEPRINT, requirements, SPENDING)
+    assert draft.interface == []
+    assert [m.criterion for m in draft.manual] == [criterion.id]
+
+
 def test_the_second_calculation_is_blind(database: Database, tmp_path: Path) -> None:
     provider = ScriptedProvider(['{"calculation": "One book: 12.5", "value": 12.5}'])
     bench = make_bench(database, provider, tmp_path)

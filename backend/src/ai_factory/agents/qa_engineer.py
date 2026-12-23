@@ -8,6 +8,7 @@ from ai_factory.agents.workbench import Workbench, question
 from ai_factory.domain.blueprint import Blueprint
 from ai_factory.domain.errors import AgentOutputError
 from ai_factory.domain.requirements import (
+    AcceptanceCriterion,
     Draft,
     FunctionalRequirement,
     LongText,
@@ -16,7 +17,7 @@ from ai_factory.domain.requirements import (
 from ai_factory.quality.acceptance import AcceptancePlan, interface_tests
 from ai_factory.quality.failures import Failure
 from ai_factory.quality.oracle import Scalar
-from ai_factory.quality.rehearsal import review_acceptance, review_scenario
+from ai_factory.quality.rehearsal import review_acceptance, review_scenario, unproved_figures
 from ai_factory.quality.scenario_code import acceptance_path, compile_acceptance
 from ai_factory.quality.scenarios import (
     AcceptanceDraft,
@@ -44,7 +45,8 @@ by_category[category=Food].total. Calculate the expected values from the data yo
    - To prove that something is rejected, send the wrong value and expect 422 (invalid data), \
 409 (repeated, or still in use) or 404 (does not exist).
 2. "interface": behaviour that only exists on the screen, such as a dialog, a message or a chart. \
-Copy the exact names of the interface tests that prove it.
+Copy the exact names of the interface tests that prove it. They see that something is shown, not \
+whether its figures are right, so a criterion that expects a figure needs a scenario.
 3. "manual": what neither of them can prove, with the reason.
 
 Use the example values of the criterion and fixed dates. Keep scenarios short."""
@@ -129,10 +131,17 @@ def write_scenarios(
                 max_output_tokens=6000,
             ),
             AcceptanceDraft,
-            lambda draft: review_acceptance(blueprint, draft, ids, tests),
+            lambda draft: [
+                *review_acceptance(blueprint, draft, ids, tests),
+                *(
+                    f"{criterion} expects a figure, and interface tests do not check figures. "
+                    "Prove it with a scenario."
+                    for criterion in unproved_figures(draft, criteria)
+                ),
+            ],
         )
     except AgentOutputError as error:
-        draft = keep_valid(blueprint, error.last_answer, ids, tests)
+        draft = keep_valid(blueprint, error.last_answer, criteria, tests)
         lost = [item.criterion for item in draft.manual if item.reason == _NO_VALID_TEST]
         bench.journal.event(
             "tests",
@@ -149,25 +158,27 @@ _NO_VALID_TEST = "The QA Engineer did not manage to write a valid test for it"
 
 
 def keep_valid(
-    blueprint: Blueprint, draft: object, criteria: list[str], tests: list[str]
+    blueprint: Blueprint, draft: object, criteria: list[AcceptanceCriterion], tests: list[str]
 ) -> AcceptanceDraft:
     """The coherent part of a rejected answer. The rest is declared unproved, not invented."""
     kept = AcceptanceDraft(scenarios=[], interface=[], manual=[])
+    ids = [criterion.id for criterion in criteria]
     if isinstance(draft, AcceptanceDraft):
+        unproved = unproved_figures(draft, criteria)
         kept.scenarios = [
-            s
-            for s in draft.scenarios
-            if s.criterion in criteria and not review_scenario(blueprint, s)
+            s for s in draft.scenarios if s.criterion in ids and not review_scenario(blueprint, s)
         ]
         kept.interface = [
             item
             for item in draft.interface
-            if item.criterion in criteria and all(name in tests for name in item.tests)
+            if item.criterion in ids
+            and item.criterion not in unproved
+            and all(name in tests for name in item.tests)
         ]
     proved = {s.criterion for s in kept.scenarios} | {i.criterion for i in kept.interface}
     kept.manual = [
         ManualCheckDraft(criterion=criterion, reason=_NO_VALID_TEST)
-        for criterion in criteria
+        for criterion in ids
         if criterion not in proved
     ]
     return kept

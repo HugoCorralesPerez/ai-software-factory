@@ -100,7 +100,7 @@ def main() -> None:
     with httpx2.Client(base_url=f"{BASE}/api/v1") as api, sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         context = browser.new_context(
-            base_url=BASE, viewport=SIZE, device_scale_factor=2, color_scheme="dark", locale="en-US"
+            base_url=BASE, viewport=SIZE, device_scale_factor=1.5, color_scheme="dark", locale="en-US"
         )
         for name in names:
             page = context.new_page()

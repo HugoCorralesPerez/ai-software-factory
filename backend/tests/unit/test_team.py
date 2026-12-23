@@ -56,8 +56,13 @@ def test_the_specification_is_quoted_and_never_rewritten(
 
 def test_what_is_repeated_or_about_the_code_is_left_out(database: Database, tmp_path: Path) -> None:
     about_tests = PRODUCT.functional[1].model_copy(update={"title": "Include automated tests"})
-    again = PRODUCT.functional[0].model_copy(update={"title": PRODUCT.functional[0].title.upper()})
-    confused = PRODUCT.model_copy(update={"functional": [*PRODUCT.functional, about_tests, again]})
+    first = PRODUCT.functional[0]
+    again = first.model_copy(update={"title": first.title.upper()})
+    # Seen in a real run: "Filter by month" and "View transactions by month", checked alike.
+    alike = first.model_copy(update={"title": "Keep the shelves in order"})
+    confused = PRODUCT.model_copy(
+        update={"functional": [*PRODUCT.functional, about_tests, again, alike]}
+    )
     in_the_browser = QUALITY.ambiguities[0].model_copy(
         update={"assumption": "Data is stored in the local storage of the browser."}
     )

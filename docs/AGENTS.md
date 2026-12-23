@@ -95,7 +95,9 @@ messages of the compiler, the linter and the contract probe.
 **QA Engineer.** For each requirement, scenarios written as data: which calls are made to the API and
 what each must answer. They are rehearsed against the contract first, so that a wrong scenario does
 not send a developer to break something that works. Criteria that only make sense on the screen are
-matched with one of the browser journeys. Criteria that nothing can prove are declared as such.
+matched with one of the tests of the interface. A criterion about a figure, a rejection or a change
+in the data is not: those tests use prepared data and would prove nothing. Criteria without a proof
+are declared as such.
 When a test fails and several files could be guilty, it reads them and decides.
 
 **Code Reviewer and Security Auditor.** They read files written by agents and report findings. A

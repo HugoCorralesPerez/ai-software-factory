@@ -10,10 +10,35 @@ from collections.abc import Callable, Iterable
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
 
-ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=160)]
-LongText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=8, max_length=1200)]
+
+def shorten_to(limit: int) -> BeforeValidator:
+    """Cut a text that is too long instead of rejecting it. A model cannot count characters."""
+
+    def shorten(value: object) -> object:
+        if not isinstance(value, str) or len(value.strip()) <= limit:
+            return value
+        return value.strip()[: limit - 1].rsplit(" ", 1)[0].rstrip(" ,;:.") + "…"
+
+    return BeforeValidator(shorten)
+
+
+ShortText = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=2, max_length=160),
+    shorten_to(160),
+]
+Sentence = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=4, max_length=300),
+    shorten_to(300),
+]
+LongText = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=8, max_length=1200),
+    shorten_to(1200),
+]
 
 
 class Draft(BaseModel):

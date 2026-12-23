@@ -17,7 +17,13 @@ from ai_factory.agents.workbench import Workbench, question
 from ai_factory.domain.blueprint import Blueprint, Entity, Page, Report
 from ai_factory.domain.errors import AgentOutputError
 from ai_factory.domain.plan import Plan, PlannedTask, TaskKind
-from ai_factory.domain.requirements import Draft, Priority, RequirementsSpec, ShortText
+from ai_factory.domain.requirements import (
+    Draft,
+    Priority,
+    RequirementsSpec,
+    ShortText,
+    shorten_to,
+)
 from ai_factory.domain.states import RunState
 from ai_factory.generator.units import (
     FileUnit,
@@ -33,7 +39,7 @@ ROLE = AgentRole.PLANNER
 
 class TaskNotesDraft(Draft):
     task: ShortText
-    notes: Annotated[str, Field(max_length=500)]
+    notes: Annotated[str, Field(max_length=500), shorten_to(500)]
 
 
 class PlanDraft(Draft):

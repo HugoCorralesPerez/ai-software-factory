@@ -139,6 +139,11 @@ def write_scenarios(
                     for criterion in unproved_figures(draft, criteria)
                 ),
             ],
+            choices={
+                "criterion": ids,
+                "tests": tests,
+                "operation": [endpoint.operation for endpoint in blueprint.endpoints],
+            },
         )
     except AgentOutputError as error:
         draft = keep_valid(blueprint, error.last_answer, criteria, tests)

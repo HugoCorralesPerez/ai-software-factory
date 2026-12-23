@@ -6,7 +6,14 @@ import pytest
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from ai_factory.agents.answers import Question, ask_code, ask_structured, extract_code, outline
+from ai_factory.agents.answers import (
+    Question,
+    _with_choices,
+    ask_code,
+    ask_structured,
+    extract_code,
+    outline,
+)
 from ai_factory.agents.gateway import ModelGateway, Prompt
 from ai_factory.agents.profiles import AgentRole
 from ai_factory.domain.errors import (
@@ -17,11 +24,12 @@ from ai_factory.domain.errors import (
     RunCancelledError,
 )
 from ai_factory.domain.requirements import Sentence
-from ai_factory.llm.base import ChatMessage, Completion, CompletionRequest
+from ai_factory.llm.base import ChatMessage, Completion, CompletionRequest, portable_schema
 from ai_factory.orchestrator.journal import RunJournal
 from ai_factory.persistence.database import Database
 from ai_factory.persistence.models import ModelCall
 from ai_factory.preferences import Limits, RunOptions
+from ai_factory.quality.scenarios import AcceptanceDraft
 from tests.support.fakes import ScriptedProvider
 from tests.support.records import add_run
 
@@ -134,6 +142,18 @@ def test_giving_up_keeps_the_reasons(journal: RunJournal) -> None:
 )
 def test_code_extraction(text: str, expected: str | None) -> None:
     assert extract_code(text) == expected
+
+
+def test_the_only_valid_values_travel_in_the_schema() -> None:
+    """Seen in a real run: "FR-1" where the identifier of a criterion was expected."""
+    draft = portable_schema(AcceptanceDraft.model_json_schema())
+    schema = _with_choices(draft, {"criterion": ["AC-1.1"], "tests": ["Books: opens"], "title": []})
+    evidence = schema["$defs"]["InterfaceEvidenceDraft"]["properties"]
+    assert evidence["criterion"] == {"type": "string", "enum": ["AC-1.1"]}
+    assert evidence["tests"]["items"] == {"type": "string", "enum": ["Books: opens"]}
+    assert evidence["tests"]["maxItems"] == 4
+    assert schema["$defs"]["ScenarioDraft"]["properties"]["title"] == {"type": "string"}
+    assert draft == portable_schema(AcceptanceDraft.model_json_schema())
 
 
 def test_the_shape_is_described_compactly() -> None:

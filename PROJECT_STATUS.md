@@ -37,10 +37,11 @@ every weakness that it showed (seven of the platform, one of the design) is corr
 The second run failed in the analysis: the model wrote one requirement twice in its four attempts, and
 the platform sent the whole document back each time. Now it leaves the repetition out by itself.
 
-The run that will be published is the third one, from the beginning, started on 2026-12-23 at 19:45:
-`run_01maj3c74gep4w5jzb`. Its results will be written in the README, whatever they are. While it was
-designing, the architect proposed tables for a month, a summary and a chart; two new rules send
-that back, and the design was started again with them.
+The run that will be published is the third one, from the beginning, started on 2026-12-23 at 19:42:
+`run_01maj3c74gep4w5jzb`. Its results will be written in the README, whatever they are. Analysis, design
+and plan ended after 20 minutes of work, and it is developing. On the way, five rules of the platform
+were corrected: tables for what is calculated, reports that only repeat a list, notes rejected
+because of how their task was named, repeated requirements, and the clock of the dashboard.
 
 ## Next steps, in order
 

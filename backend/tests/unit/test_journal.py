@@ -5,9 +5,9 @@ from ai_factory.domain.errors import InvalidTransitionError
 from ai_factory.domain.states import RunActivity, RunState, TaskStatus
 from ai_factory.orchestrator.journal import MAX_STORED_OUTPUT, RunJournal
 from ai_factory.persistence.database import Database
-from ai_factory.persistence.models import Event, Finding, SandboxExecution, Task, TestCase, TestRun
+from ai_factory.persistence.models import Event, Finding, SandboxExecution, TestCase, TestRun
 from ai_factory.sandbox.base import Execution, Outcome
-from tests.support.records import add_run
+from tests.support.records import add_run, task
 
 
 @pytest.fixture
@@ -18,13 +18,6 @@ def journal(database: Database) -> RunJournal:
 def events(database: Database, kind: str) -> list[Event]:
     with database.read() as session:
         return list(session.scalars(select(Event).where(Event.kind == kind).order_by(Event.seq)))
-
-
-def task(key: str, position: int = 1) -> Task:
-    return Task(
-        key=key, position=position, title=f"Task {key}", agent="backend_developer",
-        phase="developing", kind="service", status=TaskStatus.PENDING,
-    )  # fmt: skip
 
 
 def test_phases_follow_the_state_machine(journal: RunJournal, database: Database) -> None:

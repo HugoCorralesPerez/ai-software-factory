@@ -24,7 +24,7 @@ from ai_factory.orchestrator.context import RunContext, Step
 from ai_factory.orchestrator.journal import RunJournal
 from ai_factory.orchestrator.stop import StopSignal
 from ai_factory.persistence.database import Database
-from ai_factory.persistence.models import Project
+from ai_factory.persistence.models import Project, Run
 from ai_factory.preferences import RunOptions
 from ai_factory.sandbox.base import Sandbox
 from ai_factory.sandbox.toolchain import Toolchain
@@ -65,7 +65,7 @@ def build_context(
 ) -> RunContext:
     """Everything a run needs, from its record."""
     run = journal.run()
-    options = RunOptions.model_validate(run.options)
+    options = granted_options(run)
     with database.read() as session:
         project = session.get(Project, run.project_id)
     if project is None:
@@ -102,6 +102,11 @@ def build_context(
         settings=settings,
         stop=stop,
     )
+
+
+def granted_options(run: Run) -> RunOptions:
+    options = RunOptions.model_validate(run.options)
+    return options.model_copy(update={"limits": options.limits.times(run.grants)})
 
 
 class RunEngine:

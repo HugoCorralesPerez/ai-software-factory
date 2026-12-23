@@ -35,10 +35,23 @@ class Limits(BaseModel):
     sandbox_seconds: int = Field(default=180, ge=10, le=1800)
     sandbox_memory_mb: int = Field(default=2048, ge=512, le=16_384)
 
+    def times(self, grants: int) -> "Limits":
+        """The budget of a run that was granted several times. Limits per action do not grow."""
+        budget = (
+            "run_minutes",
+            "model_calls",
+            "tokens",
+            "fix_iterations",
+            "attempts_per_failure",
+        )
+        return self.model_copy(update={name: getattr(self, name) * grants for name in budget})
+
 
 class Permissions(BaseModel):
     external_providers: bool = False
     """Send specifications and generated code to a model outside this machine."""
+    resume_on_start: bool = True
+    """Continue the runs that were in progress when the platform was closed."""
 
 
 class Preferences(BaseModel):

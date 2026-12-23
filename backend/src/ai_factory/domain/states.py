@@ -33,6 +33,11 @@ class RunState(StrEnum):
     def is_terminal(self) -> bool:
         return self in TERMINAL_STATES
 
+    def follows(self, other: "RunState") -> bool:
+        """Whether this phase comes later than ``other`` in the process."""
+        order = list(RunState)
+        return order.index(self) > order.index(other)
+
 
 class RunActivity(StrEnum):
     """Whether anybody is working on the run right now.

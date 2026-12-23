@@ -59,6 +59,10 @@ class RunningApplication:
         lines = [line for line in output.splitlines() if line.strip()]
         raise DidNotStartError(" / ".join(lines[-4:]) or "It never answered")
 
+    @property
+    def running(self) -> bool:
+        return self._process is not None and self._process.running
+
     def stop(self) -> str:
         """Stop the server and return what it logged."""
         if self._process is None:

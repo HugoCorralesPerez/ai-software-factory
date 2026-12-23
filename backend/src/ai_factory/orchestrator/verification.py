@@ -18,20 +18,17 @@ from ai_factory.orchestrator.repair import can_repair, repair_round, still_passe
 from ai_factory.persistence.models import Finding, FixAttempt, TestCase, TestRun
 from ai_factory.quality.acceptance import Verdict, verify_criteria
 from ai_factory.quality.audit import OPINION, Audit, as_data, is_blocking
-from ai_factory.quality.e2e import run_e2e
 from ai_factory.quality.failures import analyse
+from ai_factory.quality.pipeline import run_everything
 from ai_factory.quality.results import (
     SUITE_TITLES,
     Case,
     CaseStatus,
     Report,
     SuiteName,
-    SuiteResult,
     SuiteStatus,
 )
 from ai_factory.quality.scenario_code import acceptance_path
-from ai_factory.quality.smoke import run_smoke
-from ai_factory.quality.suites import run_code_suites
 from ai_factory.workspace.files import digest
 
 # Testing ------------------------------------------------------------------------------------------
@@ -113,25 +110,13 @@ def _acceptance_summary(project: Project) -> str:
 
 
 def run_every_suite(ctx: RunContext, *, trigger: str) -> Report:
-    """All the tests, cheapest first. What cannot run says why instead of disappearing."""
+    """All the tests, with their results recorded and the tasks they cover settled."""
     project, journal = ctx.project, ctx.journal
     task_id = project.task_id("QA-2")
     tools = ctx.bench.tools.for_task(task_id)
     if task_id:
         journal.set_task_status(task_id, TaskStatus.RUNNING)
-    report = Report(tuple(run_code_suites(tools, ctx.bench.files)))
-    ctx.stop.check()
-    build = report.suite(SuiteName.BUILD)
-    if build is not None and build.status is SuiteStatus.PASSED:
-        smoke = run_smoke(tools, project.blueprint)
-    else:
-        smoke = SuiteResult.not_run(SuiteName.SMOKE, "The production build failed")
-    ctx.stop.check()
-    if smoke.status is SuiteStatus.PASSED:
-        browser = run_e2e(tools, project.blueprint)
-    else:
-        browser = SuiteResult.not_run(SuiteName.E2E, "The application does not run on its own")
-    report = report.updated([smoke, browser])
+    report = run_everything(tools, ctx.bench.files, project.blueprint)
     report = report.with_criteria(project.acceptance.evidence(project.blueprint))
     ctx.report = report
     _record(ctx, report, trigger)

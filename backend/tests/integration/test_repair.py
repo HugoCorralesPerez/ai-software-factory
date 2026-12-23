@@ -12,7 +12,8 @@ from ai_factory.orchestrator.project import Project
 from ai_factory.orchestrator.repair import repair_round
 from ai_factory.persistence.database import Database
 from ai_factory.quality.acceptance import AcceptancePlan
-from ai_factory.quality.results import Report
+from ai_factory.quality.pipeline import run_everything
+from ai_factory.quality.results import Report, SuiteName
 from ai_factory.quality.scenarios import AcceptanceDraft
 from ai_factory.quality.suites import run_backend
 from ai_factory.workspace.tools import ProjectTools
@@ -24,6 +25,7 @@ from tests.support.requirements import REQUIREMENTS
 BLUEPRINT = library.load_blueprint()
 SERVICE = "backend/app/services/authors.py"
 MONTHLY = "backend/app/services/reports/monthly_acquisitions.py"
+PAGE = "frontend/src/pages/AuthorsPage.tsx"
 DIAGNOSIS = json.dumps({"file": SERVICE, "cause": "Wrong order", "change": "Sort by the name"})
 CALCULATION = '{"calculation": "One book of 12.5", "value": 12.5}'
 
@@ -56,6 +58,9 @@ class Lab:
     def test(self) -> Report:
         return Report(tuple(run_backend(self.bench.tools, self.bench.files)))
 
+    def test_everything(self) -> Report:
+        return run_everything(self.bench.tools, self.bench.files, BLUEPRINT)
+
 
 @pytest.fixture
 def make_lab(database: Database, reference_tools: ProjectTools) -> Callable[..., Lab]:
@@ -81,6 +86,21 @@ def test_a_good_correction_is_kept(make_lab: Callable[..., Lab]) -> None:
     attempt = lab.bench.journal.fix_attempts()[0]
     assert (attempt.path, attempt.outcome) == (SERVICE, "fixed")
     assert "order" in attempt.failure
+
+
+def test_a_problem_only_a_browser_can_see(make_lab: Callable[..., Lab]) -> None:
+    lab = make_lab()
+    good = lab.spoil(
+        PAGE, "<PageHeader", '<div className="w-[900px]">Wide</div>\n      <PageHeader'
+    )
+    report = lab.test_everything()
+    assert {case.suite for case in report.failures} == {SuiteName.E2E}
+    lab.provider.will_answer(json.dumps({"file": PAGE, "cause": "Too wide", "change": "Narrow"}))
+    lab.provider.will_answer(fenced(good))
+    result = repair_round(lab.bench, lab.project, report, iteration=1, attempts_allowed=3)
+    assert result.changed
+    assert result.report.failures == []
+    assert lab.bench.journal.fix_attempts()[0].outcome == "fixed"
 
 
 def test_a_correction_that_breaks_something_else_is_undone(make_lab: Callable[..., Lab]) -> None:

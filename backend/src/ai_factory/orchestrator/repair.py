@@ -10,6 +10,7 @@ The rules that keep the loop honest and finite:
 """
 
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from ai_factory.agents import qa_engineer
@@ -22,6 +23,7 @@ from ai_factory.persistence.models import FixAttempt
 from ai_factory.quality.acceptance import CheckAddress, Revision
 from ai_factory.quality.failures import Failure, analyse
 from ai_factory.quality.oracle import Scalar
+from ai_factory.quality.pipeline import run_application
 from ai_factory.quality.rehearsal import same_value
 from ai_factory.quality.results import (
     Case,
@@ -29,12 +31,12 @@ from ai_factory.quality.results import (
     Report,
     SuiteName,
     SuiteResult,
-    SuiteStatus,
 )
 from ai_factory.quality.suites import run_backend, run_frontend, run_pytest
 from ai_factory.workspace.files import Change, digest
 
 _FAILURES_SHOWN = 3
+_WHOLE_APPLICATION = frozenset({SuiteName.SMOKE, SuiteName.E2E})
 
 
 @dataclass(frozen=True)
@@ -89,7 +91,7 @@ def can_repair(
 
 def still_passes(bench: Workbench, project: Project, report: Report, path: str) -> bool:
     """Whether a change that is not about a failing test leaves the tests as they were."""
-    newer = report.updated(_run_half(bench, project, path))
+    newer = _run_again(bench, project, report, path)
     return _severity(newer) <= _severity(report) and not _broken(report, newer)
 
 
@@ -146,7 +148,7 @@ class _Attempt:
         if change is None:
             self._record(path, author, diagnosis, "unchanged", "The file came back identical")
             return report, False
-        newer = report.updated(_run_half(self.bench, self.project, path))
+        newer = _run_again(self.bench, self.project, report, path, self.failures)
         outcome, result = _judge(report, newer, self.failures)
         if outcome == "reverted":
             self.bench.files.restore(path, original)
@@ -218,12 +220,25 @@ class _Attempt:
         )
 
 
-def _run_half(bench: Workbench, project: Project, path: str) -> list[SuiteResult]:
-    """The suites of the backend or of the frontend, whichever a file belongs to."""
+def _run_again(
+    bench: Workbench,
+    project: Project,
+    report: Report,
+    path: str,
+    targets: Sequence[Failure] = (),
+) -> Report:
+    """Repeat the suites that a change can affect: those of its half of the application, and the
+    ones that use it from a browser when that is where the problem was seen.
+
+    The next phase runs every test again anyway.
+    """
+    tools = bench.tools.for_task(project.owner_id(path))
     half = run_backend if path.startswith("backend/") else run_frontend
-    results = half(bench.tools.for_task(project.owner_id(path)), bench.files)
-    evidence = project.acceptance.evidence(project.blueprint)
-    return list(Report(tuple(results)).with_criteria(evidence).suites)
+    newer = report.updated(half(tools, bench.files))
+    if any(failure.case.suite in _WHOLE_APPLICATION for failure in targets):
+        build = newer.suite(SuiteName.BUILD)
+        newer = newer.updated(run_application(tools, project.blueprint, build))
+    return newer.with_criteria(project.acceptance.evidence(project.blueprint))
 
 
 def _explain(failures: list[Failure]) -> str:
@@ -251,10 +266,9 @@ def _broken(before: Report, after: Report) -> list[str]:
 
 
 def _severity(report: Report) -> tuple[int, int]:
-    """Lower is better. A suite that cannot even finish is worse than any number of failures."""
-    stopped = sum(suite.status is SuiteStatus.ERROR for suite in report.suites)
+    """Lower is better. Tests that cannot even run are worse than any number of failures."""
     unloadable = sum(case.blocks_others for case in report.failures)
-    return stopped + unloadable, len(report.failures)
+    return len(report.unfinished) + unloadable, len(report.failures)
 
 
 # Doubtful tests -----------------------------------------------------------------------------------

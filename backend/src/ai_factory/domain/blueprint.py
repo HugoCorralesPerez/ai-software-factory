@@ -559,10 +559,21 @@ class Review:
         return not self.issues
 
 
+def _without_copies[T: Draft](items: list[T], what: str, review: Review) -> list[T]:
+    """A small model sometimes writes the same thing again and again, word for word."""
+    kept: list[T] = []
+    for item in items:
+        if item not in kept:
+            kept.append(item)
+    if len(kept) < len(items):
+        review.notes.append(f"Left out {what} written more than once with the same words.")
+    return kept
+
+
 def build_entities(draft: DataModelDraft, review: Review) -> list[Entity]:
     names = {naming.to_pascal(naming.singular_snake(e.name)) for e in draft.entities}
     entities: list[Entity] = []
-    for item in draft.entities:
+    for item in _without_copies(draft.entities, "entities", review):
         name = naming.to_pascal(naming.singular_snake(item.name))
         entity = Entity(
             name=name,
@@ -757,7 +768,7 @@ def _check_reference_cycles(entities: list[Entity], review: Review) -> None:
 
 def build_reports(draft: ReportsDraft, entities: list[Entity], review: Review) -> list[Report]:
     reports: list[Report] = []
-    for item in draft.reports:
+    for item in _without_copies(draft.reports, "reports", review):
         name = naming.to_snake(item.name)
         entity = next((e for e in entities if name in {e.resource, e.singular}), None)
         if entity is not None and _only_lists(entity, item):
@@ -895,7 +906,7 @@ def build_pages(
     draft: InterfaceDraft, entities: list[Entity], reports: list[Report], review: Review
 ) -> list[Page]:
     pages: list[Page] = []
-    for item in draft.pages:
+    for item in _without_copies(draft.pages, "pages", review):
         name = naming.to_pascal(item.name)
         if name.endswith("Page") and name != "Page":
             name = name.removesuffix("Page")

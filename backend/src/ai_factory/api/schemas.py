@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from ai_factory.agents.profiles import AgentKind, AgentRole
 from ai_factory.domain.states import RunActivity, RunState, TaskStatus
-from ai_factory.preferences import Preferences, ProviderName
+from ai_factory.preferences import Preferences, ProviderName, RunOptions
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)]
 Specification = Annotated[
@@ -101,6 +101,9 @@ class PhaseOut(BaseModel):
     state: RunState
     started_at: dt.datetime
     finished_at: dt.datetime | None
+    worked_from: float
+    """Seconds the run had worked when it arrived. The waits between two of them do not count."""
+    worked_to: float | None
 
 
 class RunDetail(RunSummary):
@@ -108,7 +111,7 @@ class RunDetail(RunSummary):
     technologies: list[str]
     constraints: str
     acceptance_criteria: str
-    options: dict[str, Any]
+    options: RunOptions
     grants: int
     usage: Usage
     phases: list[PhaseOut]
@@ -374,6 +377,8 @@ class PreviewOut(BaseModel):
 class AgentStats(BaseModel):
     tasks_completed: int = 0
     tasks_failed: int = 0
+    documents: int = 0
+    """Requirements, designs, plans and reports. Each version counts."""
     model_calls: int = 0
     rejected_answers: int = 0
     """Answers that a check sent back. They are normal: this is how a small model gets it right."""

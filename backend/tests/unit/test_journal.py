@@ -28,6 +28,17 @@ def test_phases_follow_the_state_machine(journal: RunJournal, database: Database
     assert [e.data["to"] for e in events(database, "phase")] == ["analyzing"]
 
 
+def test_a_change_of_phase_says_how_much_had_been_worked(
+    journal: RunJournal, database: Database
+) -> None:
+    journal.set_active_time(12.5)
+    journal.move_to(RunState.ANALYZING, "Reading the specification")
+    journal.set_active_time(20)
+    journal.move_to(RunState.FAILED, "The model is gone", error="Ollama is not reachable")
+    journal.reopen()
+    assert [e.data["worked"] for e in events(database, "phase")] == [12.5, 20, 20]
+
+
 def test_a_failed_run_remembers_where_it_was(journal: RunJournal) -> None:
     journal.move_to(RunState.ANALYZING, "Reading the specification")
     journal.move_to(RunState.FAILED, "The model is gone", error="Ollama is not reachable")

@@ -13,7 +13,7 @@ from enum import StrEnum
 from functools import cached_property
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 from ai_factory.domain import naming
 from ai_factory.domain.requirements import Draft, LongText, ShortText
@@ -226,8 +226,10 @@ class Entity(BaseModel):
     def singular(self) -> str:
         return naming.to_snake(self.name)
 
+    @computed_field  # type: ignore[prop-decorator]
     @property
     def resource(self) -> str:
+        """Name of the collection. It is stored too, for who reads the design without this code."""
         return naming.plural_snake(self.name)
 
     @property

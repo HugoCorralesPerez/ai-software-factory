@@ -1,6 +1,7 @@
 """SQLite access for several threads of one process."""
 
 import secrets
+import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -16,9 +17,30 @@ MIGRATIONS = Path(__file__).parent / "migrations"
 _ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
 
 
+class _Sequence:
+    """Numbers made of the time and some chance, which only grow.
+
+    Several can be asked for in the same millisecond. They also have to come out in order, because
+    the lists of the platform are sorted by them.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._last = 0
+
+    def next(self) -> int:
+        with self._lock:
+            now = (int(time.time() * 1000) << 40) | secrets.randbits(40)
+            self._last = max(now, self._last + 1)
+            return self._last
+
+
+_sequence = _Sequence()
+
+
 def new_id(prefix: str) -> str:
     """Identifier that sorts by creation time, such as ``run_01jf3k...``."""
-    value = (int(time.time() * 1000) << 40) | secrets.randbits(40)
+    value = _sequence.next()
     digits = ""
     for _ in range(18):
         value, index = divmod(value, 32)

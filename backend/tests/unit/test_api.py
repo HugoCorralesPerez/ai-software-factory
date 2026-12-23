@@ -1,5 +1,6 @@
 """The HTTP interface: what it answers, what it refuses and what it never shows."""
 
+import itertools
 import json
 import threading
 import time
@@ -14,7 +15,7 @@ from ai_factory import system
 from ai_factory.api.app import create_app
 from ai_factory.config import Settings
 from ai_factory.domain.errors import ConflictError
-from ai_factory.domain.states import RunState
+from ai_factory.domain.states import RunActivity, RunState
 from ai_factory.llm.base import ModelInfo, ProviderStatus
 from ai_factory.orchestrator import engine
 from ai_factory.orchestrator.context import Step
@@ -28,7 +29,7 @@ from ai_factory.sandbox.base import Sandbox
 from ai_factory.sandbox.toolchain import Toolchain
 from tests.support.fakes import ScriptedProvider
 from tests.support.librarian import Librarian
-from tests.support.records import add_run
+from tests.support.records import add_run, task
 from tests.support.requirements import SPECIFICATION
 
 API = "/api/v1"
@@ -108,6 +109,9 @@ def test_a_project_becomes_a_run_that_can_be_followed(client: TestClient) -> Non
         "analyzing",
         "requirements_ready",
     ]
+    clock = [(phase["worked_from"], phase["worked_to"]) for phase in run["phases"]]
+    assert all(left == entered for (_, left), (entered, _) in itertools.pairwise(clock))
+    assert clock[0][0] == 0 < clock[-1][1] <= run["active_seconds"]
 
     tasks = client.get(f"{API}/runs/{run_id}/tasks").json()
     assert next(t for t in tasks if t["key"] == "BE-3")["depends_on"] == ["BE-1", "BE-2"]
@@ -120,6 +124,19 @@ def test_a_project_becomes_a_run_that_can_be_followed(client: TestClient) -> Non
     call = client.get(f"{API}/model-calls/{calls[0]['id']}").json()
     assert "Register books and their authors" in call["messages"][0]["content"]
     assert client.get(f"{API}/dashboard").json()["totals"]["failed_runs"] == 1
+
+
+def test_the_dashboard_lists_the_agents_that_work_and_not_the_platform(
+    client: TestClient, platform: Platform
+) -> None:
+    journal = add_run(platform.database, activity=RunActivity.RUNNING)
+    with platform.database.write() as session:
+        for number, agent in enumerate(("platform", "backend_developer"), start=1):
+            doing = task(f"T-{number}", number)
+            doing.run_id, doing.agent, doing.status = journal.run_id, agent, "running"
+            session.add(doing)
+
+    assert client.get(f"{API}/dashboard").json()["working_agents"] == ["backend_developer"]
 
 
 @pytest.mark.usefixtures("ends_at_planning")

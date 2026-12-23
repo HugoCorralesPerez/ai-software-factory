@@ -1,13 +1,14 @@
 """Questions the interface asks to the database. Each function answers one screen or panel."""
 
-import datetime as dt
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
+from itertools import zip_longest
 from typing import Any
 
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
+from ai_factory.agents.profiles import AgentRole
 from ai_factory.api import schemas
 from ai_factory.domain.errors import NotFoundError
 from ai_factory.domain.states import TERMINAL_STATES, RunActivity, RunState, TaskStatus
@@ -15,6 +16,7 @@ from ai_factory.orchestrator.service import RunService
 from ai_factory.persistence.models import (
     Application,
     Approval,
+    Artifact,
     Base,
     Event,
     FileChange,
@@ -29,6 +31,7 @@ from ai_factory.persistence.models import (
     TestCase,
     TestRun,
 )
+from ai_factory.preferences import RunOptions
 
 _ACTIVE = (RunActivity.QUEUED.value, RunActivity.RUNNING.value, RunActivity.WAITING_APPROVAL.value)
 
@@ -123,7 +126,7 @@ def run_detail(session: Session, service: RunService, run_id: str) -> schemas.Ru
         technologies=project.technologies,
         constraints=project.constraints,
         acceptance_criteria=project.acceptance_criteria,
-        options=run.options,
+        options=RunOptions.model_validate(run.options),
         grants=run.grants,
         usage=_usage(session, run_id),
         phases=_phases(session, run),
@@ -178,12 +181,17 @@ def _phases(session: Session, run: Run) -> list[schemas.PhaseOut]:
     changes = session.scalars(
         select(Event).where(Event.run_id == run.id, Event.kind == "phase").order_by(Event.seq)
     ).all()
-    entered: list[tuple[RunState, dt.datetime]] = [(RunState.CREATED, run.created_at)]
-    entered += [(RunState(change.data["to"]), change.at) for change in changes]
-    leaving = [at for _, at in entered[1:]] + [None]
+    entered = [(RunState.CREATED, run.created_at, 0.0)]
+    entered += [(RunState(c.data["to"]), c.at, c.data["worked"]) for c in changes]
     return [
-        schemas.PhaseOut(state=state, started_at=at, finished_at=end)
-        for (state, at), end in zip(entered, leaving, strict=True)
+        schemas.PhaseOut(
+            state=state,
+            started_at=at,
+            finished_at=following[1] if following else None,
+            worked_from=worked,
+            worked_to=following[2] if following else None,
+        )
+        for (state, at, worked), following in zip_longest(entered, entered[1:])
         if state not in TERMINAL_STATES
     ]
 
@@ -240,6 +248,9 @@ def agent_stats(session: Session) -> defaultdict[str, schemas.AgentStats]:
             stats[agent].tasks_completed = number
         else:
             stats[agent].tasks_failed = number
+    written = select(Artifact.agent, func.count()).group_by(Artifact.agent)
+    for agent, number in session.execute(written):
+        stats[agent].documents = number
     calls = select(
         ModelCall.agent,
         func.count(),
@@ -297,7 +308,8 @@ def dashboard(session: Session, service: RunService) -> schemas.DashboardOut:
         active=active,
         recent=run_summaries(session, Run.activity.not_in(_ACTIVE), limit=6),
         events=[schemas.EventOut.model_validate(e) for e in latest_events(session, limit=30)],
-        working_agents=sorted(writing | set(busy)),
+        # The platform prepares files and runs tools by itself. It is not one of the agents.
+        working_agents=sorted({AgentRole(name) for name in {*writing, *busy} if name in AgentRole}),
     )
 
 

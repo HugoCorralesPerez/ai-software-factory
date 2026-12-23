@@ -119,22 +119,9 @@ class RunEngine:
         try:
             self._journal.set_activity(RunActivity.RUNNING)
             self._advance()
-        except RunCancelledError as reason:
-            self._journal.change_tasks(
-                {TaskStatus.RUNNING, TaskStatus.PENDING}, TaskStatus.CANCELLED, reason=str(reason)
-            )
-            self._journal.move_to(RunState.CANCELLED, str(reason))
-        except RunInterruptedError as reason:
-            pause(self._journal, str(reason))
-        except LimitExceededError as error:
-            self._fail(f"{error}. The run stops here to keep its promise of ending")
-        except FactoryError as error:
-            self._fail(str(error))
         except Exception as error:
-            logger.exception("Run %s failed", self._journal.run_id)
-            self._fail(f"Unexpected error in the platform: {type(error).__name__}: {error}")
-        finally:
             self._journal.set_active_time(self._ctx.stop.active_seconds)
+            self._stop(error)
 
     def _advance(self) -> None:
         while True:
@@ -149,6 +136,22 @@ class RunEngine:
             self._journal.move_to(
                 step.state, step.message, error=step.error, resume_state=step.resume_state
             )
+
+    def _stop(self, cause: Exception) -> None:
+        match cause:
+            case RunCancelledError():
+                unfinished = {TaskStatus.RUNNING, TaskStatus.PENDING}
+                self._journal.change_tasks(unfinished, TaskStatus.CANCELLED, reason=str(cause))
+                self._journal.move_to(RunState.CANCELLED, str(cause))
+            case RunInterruptedError():
+                pause(self._journal, str(cause))
+            case LimitExceededError():
+                self._fail(f"{cause}. The run stops here to keep its promise of ending")
+            case FactoryError():
+                self._fail(str(cause))
+            case _:
+                logger.error("Run %s failed", self._journal.run_id, exc_info=cause)
+                self._fail(f"Unexpected error in the platform: {type(cause).__name__}: {cause}")
 
     def _fail(self, reason: str) -> None:
         self._journal.change_tasks(

@@ -119,7 +119,7 @@ class OllamaProvider:
             )
         if not models:
             return ProviderStatus(available=False, detail="Ollama is running but has no models.")
-        return ProviderStatus(available=True, detail=f"{len(models)} models", models=models)
+        return ProviderStatus.serving(models)
 
     @staticmethod
     def _payload(request: CompletionRequest) -> dict[str, Any]:

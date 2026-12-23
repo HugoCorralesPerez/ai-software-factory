@@ -18,6 +18,7 @@ from ai_factory.quality.acceptance import AcceptancePlan, interface_tests
 from ai_factory.quality.failures import Failure
 from ai_factory.quality.oracle import Scalar
 from ai_factory.quality.rehearsal import (
+    RESTART,
     needs_scenario,
     only_seen,
     review_acceptance,
@@ -113,7 +114,11 @@ def write_scenarios(
     *,
     task_id: str | None = None,
 ) -> AcceptanceDraft:
-    """Proofs for the criteria of one requirement. What cannot be proved is left unverified."""
+    """Proofs for the criteria of one requirement. What cannot be proved is left unverified.
+
+    A valid proof is kept even if the rest of the answer is not, so the model only has to correct
+    what is left.
+    """
     criteria = requirements.criteria_for(requirement.id)
     ids = [criterion.id for criterion in criteria]
     tests = list(interface_tests(blueprint))
@@ -128,10 +133,17 @@ def write_scenarios(
             "Interface tests that exist:\n" + "\n".join(f"- {name}" for name in tests),
             _GUIDE,
             f"Example of another application, a library:\n{json.dumps(EXAMPLE)}",
+            f"Answer for every criterion of {requirement.id}: {', '.join(ids)}.",
         ]
     )
+    kept = AcceptanceDraft(scenarios=[], interface=[], manual=[])
+
+    def review(draft: AcceptanceDraft) -> list[str]:
+        left = _keep_valid(blueprint, kept, draft, criteria)
+        return review_proofs(blueprint, _without(draft, criteria, left), left) if left else []
+
     try:
-        return ask_structured(
+        ask_structured(
             bench.gateway,
             question(
                 ROLE,
@@ -141,7 +153,7 @@ def write_scenarios(
                 max_output_tokens=6000,
             ),
             AcceptanceDraft,
-            lambda draft: review_proofs(blueprint, draft, criteria),
+            review,
             choices={
                 "criterion": ids,
                 "InterfaceEvidenceDraft.criterion": [
@@ -152,17 +164,17 @@ def write_scenarios(
             },
         )
     except AgentOutputError as error:
-        draft = keep_valid(blueprint, error.last_answer, criteria, tests)
-        lost = [item.criterion for item in draft.manual if item.reason == _NO_VALID_TEST]
+        lost = [criterion.id for criterion in _unanswered(kept, criteria)]
+        kept.manual += [ManualCheckDraft(criterion=c, reason=_NO_VALID_TEST) for c in lost]
         bench.journal.event(
             "tests",
-            f"No valid test for {', '.join(lost) or requirement.id}: it will count as unverified",
+            f"No valid test for {', '.join(lost)}: it will count as unverified",
             level="warning",
             agent=ROLE,
             task_id=task_id,
             data={"issues": error.issues[:10]},
         )
-        return draft
+    return kept
 
 
 def review_proofs(
@@ -184,31 +196,52 @@ def review_proofs(
 _NO_VALID_TEST = "The QA Engineer did not manage to write a valid test for it"
 
 
-def keep_valid(
-    blueprint: Blueprint, draft: object, criteria: list[AcceptanceCriterion], tests: list[str]
-) -> AcceptanceDraft:
-    """The coherent part of a rejected answer. The rest is declared unproved, not invented."""
-    kept = AcceptanceDraft(scenarios=[], interface=[], manual=[])
-    ids = [criterion.id for criterion in criteria]
-    if isinstance(draft, AcceptanceDraft):
-        unproved = only_seen(draft, criteria)
-        kept.scenarios = [
-            s for s in draft.scenarios if s.criterion in ids and not review_scenario(blueprint, s)
-        ]
-        kept.interface = [
+_MOST_SCENARIOS = 6
+"""Of one requirement. A few that matter are worth more than many that repeat each other."""
+
+
+def _keep_valid(
+    blueprint: Blueprint,
+    kept: AcceptanceDraft,
+    draft: AcceptanceDraft,
+    criteria: list[AcceptanceCriterion],
+) -> list[AcceptanceCriterion]:
+    """Add to ``kept`` the valid proofs of an answer. Returns the criteria that have none yet."""
+    tests = interface_tests(blueprint)
+    most = max(1, _MOST_SCENARIOS // len(criteria))
+    for criterion in _unanswered(kept, criteria):
+        scenarios = [s for s in draft.scenarios if s.criterion == criterion.id]
+        coherent = [s for s in scenarios if not review_scenario(blueprint, s)]
+        seen = [
             item
             for item in draft.interface
-            if item.criterion in ids
-            and item.criterion not in unproved
-            and all(name in tests for name in item.tests)
+            if item.criterion == criterion.id and all(name in tests for name in item.tests)
         ]
-    proved = {s.criterion for s in kept.scenarios} | {i.criterion for i in kept.interface}
-    kept.manual = [
-        ManualCheckDraft(criterion=criterion, reason=_NO_VALID_TEST)
-        for criterion in ids
-        if criterion not in proved
-    ]
-    return kept
+        kept.scenarios += coherent[:most]
+        if coherent or not needs_scenario(criterion) or any(RESTART in i.tests for i in seen):
+            kept.interface += seen[:most]
+        kept.manual += [m for m in draft.manual if m.criterion == criterion.id][:1]
+    return _unanswered(kept, criteria)
+
+
+def _unanswered(
+    kept: AcceptanceDraft, criteria: list[AcceptanceCriterion]
+) -> list[AcceptanceCriterion]:
+    answered = {s.criterion for s in kept.scenarios} | {i.criterion for i in kept.interface}
+    answered |= {m.criterion for m in kept.manual}
+    return [criterion for criterion in criteria if criterion.id not in answered]
+
+
+def _without(
+    draft: AcceptanceDraft, criteria: list[AcceptanceCriterion], left: list[AcceptanceCriterion]
+) -> AcceptanceDraft:
+    """The answer without the criteria that are settled already."""
+    settled = {c.id for c in criteria} - {c.id for c in left}
+    return AcceptanceDraft(
+        scenarios=[s for s in draft.scenarios if s.criterion not in settled],
+        interface=[i for i in draft.interface if i.criterion not in settled],
+        manual=[m for m in draft.manual if m.criterion not in settled],
+    )
 
 
 # When a test fails --------------------------------------------------------------------------------

@@ -66,11 +66,16 @@ def test_what_is_repeated_or_about_the_code_is_left_out(database: Database, tmp_
     in_the_browser = QUALITY.ambiguities[0].model_copy(
         update={"assumption": "Data is stored in the local storage of the browser."}
     )
-    wrong = QUALITY.model_copy(update={"ambiguities": [in_the_browser]})
+    filled = in_the_browser.model_copy(
+        update={"assumption": "People add categories, starting from a small default set."}
+    )
+    wrong = QUALITY.model_copy(update={"ambiguities": [in_the_browser, filled]})
     provider = ScriptedProvider([d.model_dump_json() for d in (confused, wrong, QUALITY)])
     brief = ProjectBrief(name="Library", specification=f"{SPECIFICATION}* Automated tests.\n")
     spec = product_analyst.analyse(make_bench(database, provider, tmp_path), brief)
-    assert "never in the browser" in provider.requests[2].messages[-1].content
+    complaints = provider.requests[2].messages[-1].content
+    assert "never in the browser" in complaints
+    assert "the application starts empty" in complaints
     assert [item.title for item in spec.functional] == [i.title for i in PRODUCT.functional]
 
 

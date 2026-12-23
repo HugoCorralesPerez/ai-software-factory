@@ -161,11 +161,28 @@ def requested_capabilities(specification: str) -> list[str]:
     return [item for item in items if not _ABOUT_THE_CODE.search(item)]
 
 
+_ALREADY_FILLED = re.compile(
+    r"\b(?:default|predefined|built-in|preloaded|initial|sample)\s+(?:\w+\s+){0,2}"
+    r"(?:set|list|data|records?|options?|entries|categor\w+)\b",
+    re.IGNORECASE,
+)
+
+
 def review_quality(draft: QualityDraft) -> list[str]:
     """The architecture is not open to discussion at this point."""
+    complaints = (
+        (
+            kept_in_the_browser,
+            "the server of the application keeps the data in its database, never in the browser",
+        ),
+        (
+            _ALREADY_FILLED.search,
+            "the application starts empty, and the person who uses it adds the first records",
+        ),
+    )
     return [
-        f"'{item.question}': the server of the application keeps the data in its database, never "
-        "in the browser. Correct the assumption or remove this entry."
+        f"'{item.question}': {fact}. Correct the assumption or remove this entry."
         for item in draft.ambiguities
-        if kept_in_the_browser(item.assumption)
+        for contradicts, fact in complaints
+        if contradicts(item.assumption)
     ]

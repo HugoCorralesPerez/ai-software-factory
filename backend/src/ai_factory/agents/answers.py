@@ -42,8 +42,9 @@ def ask_structured[T: BaseModel](
 ) -> T:
     """An answer that is valid JSON, matches ``model`` and passes ``review``.
 
-    ``choices`` are the only values that some fields may have in this question. They travel in the
-    schema, so a model that follows it cannot write anything else.
+    ``choices`` are the only values that some fields may have in this question, by ``field`` or by
+    ``Model.field``. They travel in the schema, so a model that follows it cannot write anything
+    else.
     """
     schema = _with_choices(portable_schema(model.model_json_schema()), choices or {})
     answers: list[T] = []
@@ -82,7 +83,12 @@ def _with_choices(node: Any, choices: Mapping[str, Sequence[str]]) -> Any:
         return [_with_choices(item, choices) for item in node]
     if not isinstance(node, dict):
         return node
-    changed = {key: _with_choices(value, choices) for key, value in node.items()}
+    changed = {
+        key: {name: _with_choices(value[name], _choices_of(name, choices)) for name in value}
+        if key == "$defs"
+        else _with_choices(value, choices)
+        for key, value in node.items()
+    }
     properties = changed.get("properties")
     if isinstance(properties, dict):
         for name in properties.keys() & {name for name, values in choices.items() if values}:
@@ -90,6 +96,11 @@ def _with_choices(node: Any, choices: Mapping[str, Sequence[str]]) -> Any:
             is_list = properties[name].get("type") == "array"
             properties[name] = {**properties[name], "items": only} if is_list else only
     return changed
+
+
+def _choices_of(model: str, choices: Mapping[str, Sequence[str]]) -> dict[str, Sequence[str]]:
+    own = {k.partition(".")[2]: v for k, v in choices.items() if k.startswith(f"{model}.") and v}
+    return {**choices, **own}
 
 
 def ask_code(gateway: ModelGateway, question: Question, check: Callable[[str], list[str]]) -> str:

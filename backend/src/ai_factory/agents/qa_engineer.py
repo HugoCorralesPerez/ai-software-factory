@@ -144,6 +144,9 @@ def write_scenarios(
             lambda draft: review_proofs(blueprint, draft, criteria),
             choices={
                 "criterion": ids,
+                "InterfaceEvidenceDraft.criterion": [
+                    c.id for c in criteria if not needs_scenario(c)
+                ],
                 "tests": tests,
                 "operation": [endpoint.operation for endpoint in blueprint.endpoints],
             },

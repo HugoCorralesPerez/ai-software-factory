@@ -113,13 +113,13 @@ function RunChoice({ runs: all, chosen }: { runs: RunSummary[]; chosen: string }
   return (
     <select
       aria-label="Run"
-      className="field !w-auto max-w-64"
+      className="field !w-auto max-w-80"
       value={chosen}
       onChange={(event) => void navigate(`/monitor/${event.target.value}`)}
     >
       {all.map((run) => (
         <option key={run.id} value={run.id}>
-          {run.project_name}, run {run.number}
+          Run {run.number}: {run.project_name}
         </option>
       ))}
     </select>

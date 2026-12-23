@@ -1,0 +1,258 @@
+"""Quality assurance: how to prove each criterion, and who is wrong when a test fails."""
+
+import json
+from typing import Annotated
+
+from pydantic import Field
+
+from ai_factory.agents.answers import ask_structured
+from ai_factory.agents.profiles import AgentRole
+from ai_factory.agents.workbench import Workbench, question
+from ai_factory.domain.blueprint import Blueprint
+from ai_factory.domain.errors import AgentOutputError
+from ai_factory.domain.requirements import (
+    Draft,
+    FunctionalRequirement,
+    LongText,
+    RequirementsSpec,
+)
+from ai_factory.quality.acceptance import interface_tests
+from ai_factory.quality.failures import Failure
+from ai_factory.quality.oracle import Scalar
+from ai_factory.quality.rehearsal import review_acceptance, review_scenario
+from ai_factory.quality.scenarios import (
+    AcceptanceDraft,
+    ManualCheckDraft,
+    ScenarioDraft,
+    describe_operations,
+)
+
+ROLE = AgentRole.QA_ENGINEER
+
+_GUIDE = """\
+Decide how to prove each criterion. There are three ways; use one per criterion:
+
+1. "scenarios": calls to the real API that prove how the data behaves. It is the strongest proof: \
+prefer it. Each scenario starts with an empty database, so create first everything it needs.
+   - "operation": one of the operations listed above.
+   - "record": for get, update and delete, the saved record they act on, like "$food". \
+Otherwise null.
+   - "values": fields for create and update (update sends all of them again), or filters and \
+parameters. A reference takes the name of a saved record, like "$food".
+   - "save_as": name for a created record that later steps need, like "$food". Otherwise null.
+   - "checks": values the answer must have. Paths look like: amount, [0].amount, length, \
+by_category[category=Food].total. Calculate the expected values from the data you created.
+   - To prove that something is rejected, send the wrong value and expect 422 (invalid data), \
+409 (repeated, or still in use) or 404 (does not exist).
+2. "interface": behaviour that only exists on the screen, such as a dialog, a message or a chart. \
+Copy the exact names of the interface tests that prove it.
+3. "manual": what neither of them can prove, with the reason.
+
+Use the example values of the criterion and fixed dates. Keep scenarios short."""
+
+EXAMPLE = {
+    "scenarios": [
+        {
+            "criterion": "AC-9.1",
+            "title": "Spending of a month",
+            "steps": [
+                {
+                    "operation": "create_author",
+                    "record": None,
+                    "values": [{"name": "name", "value": "Ursula"}],
+                    "expect_status": 201,
+                    "save_as": "$ursula",
+                    "checks": [],
+                },
+                {
+                    "operation": "create_book",
+                    "record": None,
+                    "values": [
+                        {"name": "title", "value": "Lavinia"},
+                        {"name": "status", "value": "available"},
+                        {"name": "price", "value": 12.5},
+                        {"name": "acquired_on", "value": "2026-03-10"},
+                        {"name": "author_id", "value": "$ursula"},
+                    ],
+                    "expect_status": 201,
+                    "save_as": None,
+                    "checks": [],
+                },
+                {
+                    "operation": "get_monthly_acquisitions",
+                    "record": None,
+                    "values": [{"name": "month", "value": "2026-03"}],
+                    "expect_status": 200,
+                    "save_as": None,
+                    "checks": [
+                        {"path": "total_spent", "equals": 12.5},
+                        {"path": "by_author[author=Ursula].total_spent", "equals": 12.5},
+                    ],
+                },
+            ],
+        }
+    ],
+    "interface": [{"criterion": "AC-9.2", "tests": ["Books: asks before deleting a book"]}],
+    "manual": [],
+}
+
+
+def write_scenarios(
+    bench: Workbench,
+    blueprint: Blueprint,
+    requirements: RequirementsSpec,
+    requirement: FunctionalRequirement,
+    *,
+    task_id: str | None = None,
+) -> AcceptanceDraft:
+    """Proofs for the criteria of one requirement. What cannot be proved is left unverified."""
+    criteria = requirements.criteria_for(requirement.id)
+    ids = [criterion.id for criterion in criteria]
+    tests = list(interface_tests(blueprint))
+    prompt = "\n\n".join(
+        [
+            f"{requirement.id} {requirement.title}: {requirement.description}",
+            "Criteria:\n" + "\n".join(f"{c.id} {c.sentence}" for c in criteria),
+            f"The application stores and answers this:\n{describe_operations(blueprint)}",
+            "Interface tests that exist:\n" + "\n".join(f"- {name}" for name in tests),
+            _GUIDE,
+            f"Example of another application, a library:\n{json.dumps(EXAMPLE)}",
+        ]
+    )
+    try:
+        return ask_structured(
+            bench.gateway,
+            question(
+                ROLE,
+                f"Acceptance scenarios of {requirement.id}",
+                prompt,
+                task_id=task_id,
+                max_output_tokens=6000,
+            ),
+            AcceptanceDraft,
+            lambda draft: review_acceptance(blueprint, draft, ids, tests),
+        )
+    except AgentOutputError as error:
+        draft = keep_valid(blueprint, error.last_answer, ids, tests)
+        lost = [item.criterion for item in draft.manual if item.reason == _NO_VALID_TEST]
+        bench.journal.event(
+            "tests",
+            f"No valid test for {', '.join(lost) or requirement.id}: it will count as unverified",
+            level="warning",
+            agent=ROLE,
+            task_id=task_id,
+            data={"issues": error.issues[:10]},
+        )
+        return draft
+
+
+_NO_VALID_TEST = "The QA Engineer did not manage to write a valid test for it"
+
+
+def keep_valid(
+    blueprint: Blueprint, draft: object, criteria: list[str], tests: list[str]
+) -> AcceptanceDraft:
+    """The coherent part of a rejected answer. The rest is declared unproved, not invented."""
+    kept = AcceptanceDraft(scenarios=[], interface=[], manual=[])
+    if isinstance(draft, AcceptanceDraft):
+        kept.scenarios = [
+            s
+            for s in draft.scenarios
+            if s.criterion in criteria and not review_scenario(blueprint, s)
+        ]
+        kept.interface = [
+            item
+            for item in draft.interface
+            if item.criterion in criteria and all(name in tests for name in item.tests)
+        ]
+    proved = {s.criterion for s in kept.scenarios} | {i.criterion for i in kept.interface}
+    kept.manual = [
+        ManualCheckDraft(criterion=criterion, reason=_NO_VALID_TEST)
+        for criterion in criteria
+        if criterion not in proved
+    ]
+    return kept
+
+
+# When a test fails --------------------------------------------------------------------------------
+
+
+class RecalculationDraft(Draft):
+    calculation: LongText
+    value: Scalar
+
+
+def recalculate(
+    bench: Workbench,
+    blueprint: Blueprint,
+    scenario: ScenarioDraft,
+    step_index: int,
+    path: str,
+    *,
+    task_id: str | None = None,
+) -> Scalar:
+    """Work out one figure again from the data, without seeing who said what.
+
+    Neither the value the test expects nor the one the application gives is in the prompt: whoever
+    agrees with this independent result is right.
+    """
+    lines = []
+    for number, step in enumerate(scenario.steps[: step_index + 1], start=1):
+        values = ", ".join(f"{v.name}={v.value}" for v in step.values)
+        saved = f" (saved as {step.save_as})" if step.save_as else ""
+        target = f" on {step.record}" if step.record else ""
+        rejected = f" -> rejected with {step.expect_status}" if step.expect_status >= 400 else ""
+        lines.append(f"{number}. {step.operation}{target}: {values}{saved}{rejected}")
+    prompt = (
+        f"The application stores and answers this:\n{describe_operations(blueprint)}\n\n"
+        "Starting with an empty database, somebody makes these requests:\n"
+        + "\n".join(lines)
+        + f"\n\nWhat is the value of `{path}` in the answer to request {step_index + 1}? Write "
+        'the calculation step by step in "calculation" and the result in "value".'
+    )
+    answer = ask_structured(
+        bench.gateway,
+        question(ROLE, f"Independent calculation of {path}", prompt, task_id=task_id),
+        RecalculationDraft,
+    )
+    return answer.value
+
+
+class DiagnosisDraft(Draft):
+    file: str
+    cause: LongText
+    change: Annotated[str, Field(min_length=8, max_length=1200)]
+
+
+def diagnose(
+    bench: Workbench,
+    failures: list[Failure],
+    suspects: list[str],
+    *,
+    task_id: str | None = None,
+) -> DiagnosisDraft:
+    """Choose which of several files causes a failure, and say what has to change."""
+    code = "\n\n".join(
+        f"{path}:\n```\n{bench.files.read(path).strip()}\n```"
+        for path in suspects
+        if bench.files.exists(path)
+    )
+    explained = "\n\n".join(failure.explain() for failure in failures)
+    prompt = (
+        f"These tests fail:\n\n{explained}\n\nThe cause is in one of these files:\n\n{code}\n\n"
+        'The tests are right. Find the cause. "file" is the path of the one file that must '
+        'change, "cause" explains why the test fails and "change" tells its developer exactly '
+        "what to change."
+    )
+
+    def review(draft: DiagnosisDraft) -> list[str]:
+        if draft.file in suspects:
+            return []
+        return [f"'file' must be one of: {', '.join(suspects)}."]
+
+    return ask_structured(
+        bench.gateway,
+        question(ROLE, f"Diagnosis of {failures[0].case.name}"[:200], prompt, task_id=task_id),
+        DiagnosisDraft,
+        review,
+    )

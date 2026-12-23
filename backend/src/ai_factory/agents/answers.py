@@ -41,17 +41,15 @@ def ask_structured[T: BaseModel](
 ) -> T:
     """An answer that is valid JSON, matches ``model`` and passes ``review``."""
     schema = portable_schema(model.model_json_schema())
-    accepted: list[T] = []
+    answers: list[T] = []
 
     def check(text: str) -> list[str]:
         try:
             value = model.model_validate_json(_json_text(text))
         except ValidationError as error:
             return _validation_issues(error)
-        issues = review(value)
-        if not issues:
-            accepted.append(value)
-        return issues
+        answers.append(value)
+        return review(value)
 
     asked = Question(
         agent=question.agent,
@@ -61,8 +59,14 @@ def ask_structured[T: BaseModel](
         max_output_tokens=question.max_output_tokens,
         task_id=question.task_id,
     )
-    _converse(gateway, asked, check, schema=schema, correction="Answer again with the full JSON.")
-    return accepted[-1]
+    try:
+        _converse(
+            gateway, asked, check, schema=schema, correction="Answer again with the full JSON."
+        )
+    except AgentOutputError as error:
+        error.last_answer = answers[-1] if answers else None
+        raise
+    return answers[-1]
 
 
 def ask_code(gateway: ModelGateway, question: Question, check: Callable[[str], list[str]]) -> str:

@@ -1,5 +1,6 @@
 """Acceptance scenarios -> pytest modules of the generated project."""
 
+import ast
 import re
 
 from ai_factory.domain import naming
@@ -22,6 +23,18 @@ def criterion_prefix(criterion_id: str) -> str:
     return f"test_{re.sub(r'[^a-z0-9]+', '_', criterion_id.lower())}_"
 
 
+def scenario_tests(scenarios: list[ScenarioDraft]) -> list[str]:
+    """Name of the test of each scenario, in the same order."""
+    names: list[str] = []
+    for scenario in scenarios:
+        title = naming.slugify(scenario.title).replace("-", "_")
+        name = criterion_prefix(scenario.criterion) + title
+        while name in names:
+            name += "_again"
+        names.append(name)
+    return names
+
+
 def compile_acceptance(
     blueprint: Blueprint,
     requirement: FunctionalRequirement,
@@ -30,16 +43,10 @@ def compile_acceptance(
 ) -> str:
     """The pytest module that proves the criteria of one requirement."""
     sentences = {criterion.id: criterion.sentence for criterion in criteria}
-    blocks: list[str] = []
-    names: set[str] = set()
-    for scenario in scenarios:
-        title = naming.slugify(scenario.title).replace("-", "_")
-        name = criterion_prefix(scenario.criterion) + title
-        while name in names:
-            name += "_again"
-        names.add(name)
-        blocks.append(_test_function(blueprint, scenario, name, sentences[scenario.criterion]))
-    body = "\n\n\n".join(blocks)
+    body = "\n\n\n".join(
+        _test_function(blueprint, scenario, name, sentences[scenario.criterion])
+        for scenario, name in zip(scenarios, scenario_tests(scenarios), strict=True)
+    )
     imports = ["import pytest"] if "pytest." in body else []
     imports.append("from fastapi.testclient import TestClient")
     if "pick(" in body:
@@ -50,6 +57,22 @@ def compile_acceptance(
         + "\n".join(imports)
         + f"\n\n\n{body}\n"
     )
+
+
+def locate_check(source: str, test: str, line: int) -> tuple[int, int | None] | None:
+    """Step and check behind a line of a compiled test. No check means the status code."""
+    for node in ast.parse(source).body:
+        if not (isinstance(node, ast.FunctionDef) and node.name == test):
+            continue
+        step, check = -1, -2
+        for statement in node.body:
+            if isinstance(statement, ast.Assign) and "client." in ast.unparse(statement):
+                step, check = step + 1, -2
+            elif isinstance(statement, ast.Assert):
+                check += 1
+            if statement.lineno <= line <= (statement.end_lineno or line):
+                return (step, None if check < 0 else check) if step >= 0 else None
+    return None
 
 
 def _test_function(blueprint: Blueprint, scenario: ScenarioDraft, name: str, sentence: str) -> str:

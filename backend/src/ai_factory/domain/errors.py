@@ -38,9 +38,13 @@ class LLMError(FactoryError):
 class AgentOutputError(FactoryError):
     """An agent did not produce an acceptable result within its attempts."""
 
-    def __init__(self, message: str, issues: list[str] | None = None) -> None:
+    def __init__(
+        self, message: str, issues: list[str] | None = None, last_answer: object = None
+    ) -> None:
         super().__init__(message)
         self.issues = issues or []
+        self.last_answer = last_answer
+        """What the agent answered last, when it at least had the right shape."""
 
 
 class SandboxUnavailableError(FactoryError):

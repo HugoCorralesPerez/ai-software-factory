@@ -74,13 +74,15 @@ flowchart LR
 
 **Product Analyst.** Two questions: the product with its functional requirements, and then
 qualities, doubts, edge cases and what is out of scope. Rejected if something listed in the
-specification is not covered, or if an assumption contradicts the architecture. Requirements that
-are written twice, or that are really about the code, are left out without asking again.
+specification is not covered, or if an assumption contradicts the architecture: data kept in the
+browser, or records that nobody has typed. Requirements that are written twice, that are checked like
+another one, or that are really about the code, are left out without asking again.
 
 **Software Architect.** Three questions: data, reports, pages. Rejected if a reference leads
 nowhere, a name is reserved, a table would store something that the application calculates (a
-summary, a chart, a month), a report hides a list in single figures, an entity has no page, or a
-report is never shown.
+summary, a chart, a month), a report hides a list in single figures or asks people to type the
+number of a record, an entity has no page, or a report is never shown. Identical copies, and pages
+that show the same as another one, are left out without asking again.
 
 **Project Planner.** The tasks, their order, their importance and the criteria that each one serves are
 calculated. The model writes what is easy to get wrong in each task, for whoever develops it.

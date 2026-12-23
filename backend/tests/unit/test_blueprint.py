@@ -303,6 +303,19 @@ def test_nobody_has_to_know_the_id_of_a_record() -> None:
     assert "asks for one category in 'category_id'. Remove this parameter" in review.issues[0]
 
 
+def test_identical_copies_are_left_out() -> None:
+    """Seen in a real design: the same entity, word for word, six times."""
+    budget = entity("Budget", field("amount", "decimal"))
+    review = Review()
+    built = build_entities(DataModelDraft(entities=[budget, budget, budget]), review)
+    assert review.ok, review.issues
+    assert [item.name for item in built] == ["Budget"]
+    assert review.notes == ["Left out entities written more than once with the same words."]
+    another = entity("Budget", field("limit", "decimal"))
+    _, review = review_entities(budget, another)
+    assert review.issues == ["Entity 'Budget' is defined more than once."]
+
+
 def test_a_page_that_repeats_another_is_left_out() -> None:
     """Seen in a real design: "Dashboard" and "Summary" with the same three figures."""
     entities, _ = review_entities(entity("Expense", field("note")))

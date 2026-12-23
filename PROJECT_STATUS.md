@@ -40,6 +40,10 @@ the platform sent the whole document back each time. Now it leaves the repetitio
 The run that will be published is the fourth one, from the beginning, started on 2026-12-23 at 20:29:
 `run_01maj61pjhpk34zsje`. Its results will be written in the README, whatever they are.
 
+While it was testing, the platform was corrected and restarted several times, because the QA Engineer
+was accepting tests of the interface as proof of what the API does. The run goes on by itself after
+each restart, and the proofs that would not be accepted now are written again.
+
 The three before it were useful to correct the platform, and they are still in the history of the
 project. The first was cancelled during the corrections, the second failed because one requirement
 was repeated, and the third was cancelled while it was developing: its design asked people to type
@@ -47,7 +51,7 @@ the number of a category, and no rule noticed. Now there is one.
 
 ## Next steps, in order
 
-1. Let the third run end. If it fails, correct the platform and resume it.
+1. Let the fourth run end. If it fails, correct the platform and resume it.
 2. Unpack its package outside the factory and start it following its own README.
 3. Take the screenshots with `scripts/take-screenshots.py` (never executed yet), and write the results
    in `README.md` and `docs/DEMO.md`.

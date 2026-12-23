@@ -43,6 +43,14 @@ The expected figure of a report is the one thing the contract does not know. If 
 disagrees with it, a [second blind calculation](EXECUTION_ENGINE.md#the-correction-loop) decides who
 is right.
 
+### A screen does not prove the data
+
+The component tests answer with prepared data. They prove that a message is shown, not that an amount
+of 0 is refused. So when a criterion expects a figure, a rejection or a change in the data, only a
+scenario against the real API counts. The rule reads the words of the criterion and errs on the side
+of asking for more: "keeps the form open and shows an error" needs a scenario that proves the
+rejection, even though the form belongs to the screen.
+
 ### What a criterion can be
 
 - **Verified**: at least one test that exists to prove it passed, and none failed.

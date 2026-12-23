@@ -58,7 +58,7 @@ def write_guide(
             bench.gateway,
             question(ROLE, "Write the user guide", prompt, task_id=task_id),
             GuideDraft,
-            lambda draft: review_guide(blueprint, draft),
+            lambda answer: review_guide(blueprint, answer),
         )
     except AgentOutputError as error:
         bench.journal.event(
@@ -70,11 +70,16 @@ def write_guide(
             data={"issues": error.issues[:10]},
         )
         return None
-    return Guide(
-        introduction=draft.introduction,
-        tasks=[GuideTask(task.title, task.page, list(task.steps)) for task in draft.tasks],
-        good_to_know=list(draft.good_to_know),
-    )
+    guide = usable_part(blueprint, draft)
+    if left_out := len(draft.tasks) - len(guide.tasks):
+        bench.journal.event(
+            "documents",
+            f"{left_out} explanations of the guide were left out, because they name things that "
+            "the application does not have",
+            agent=ROLE,
+            task_id=task_id,
+        )
+    return guide
 
 
 def describe_interface(blueprint: Blueprint) -> str:
@@ -98,22 +103,48 @@ def describe_interface(blueprint: Blueprint) -> str:
     return "\n".join(lines)
 
 
-def review_guide(blueprint: Blueprint, draft: GuideDraft) -> list[str]:
-    """Every page exists and has a task, and every name in bold is really on the screen."""
-    titles = {page.title for page in blueprint.pages}
+def usable_part(blueprint: Blueprint, draft: GuideDraft) -> Guide:
+    """The guide without the explanations that name something that is not on the screen."""
+    pages = {page.title.lower(): page.title for page in blueprint.pages}
     known = {name.lower() for name in interface_names(blueprint)}
-    issues = [
-        f"'{task.title}': there is no page '{task.page}'. Pages: {', '.join(sorted(titles))}."
-        for task in draft.tasks
-        if task.page not in titles
+    return Guide(
+        introduction=draft.introduction,
+        tasks=[
+            GuideTask(task.title, page, list(task.steps))
+            for task in draft.tasks
+            if (page := pages.get(_plain(task.page).removesuffix(" page")))
+            and not _invented([task.title, *task.steps], known)
+        ],
+        good_to_know=[text for text in draft.good_to_know if not _invented([text], known)],
+    )
+
+
+def review_guide(blueprint: Blueprint, draft: GuideDraft) -> list[str]:
+    """It is good if what can be used of it explains every page."""
+    known = {name.lower() for name in interface_names(blueprint)}
+    explained = {task.page for task in usable_part(blueprint, draft).tasks}
+    titles = [page.title for page in blueprint.pages]
+    missing = [title for title in titles if title not in explained]
+    if not missing and not _invented([draft.introduction], known):
+        return []
+    texts = [draft.introduction, *(text for t in draft.tasks for text in (t.title, *t.steps))]
+    return [
+        *(
+            f"**{name}** is not a page, button or field of the application."
+            for name in _invented(texts, known)
+        ),
+        *(
+            f"No task explains the page '{title}'. The pages are: {', '.join(titles)}."
+            for title in missing
+        ),
     ]
-    issues += [
-        f"No task explains the page '{title}'."
-        for title in sorted(titles - {task.page for task in draft.tasks})
-    ]
-    texts = [step for task in draft.tasks for step in task.steps]
-    texts += [draft.introduction, *draft.good_to_know]
-    for name in dict.fromkeys(found for text in texts for found in _BOLD.findall(text)):
-        if name.strip().lower() not in known:
-            issues.append(f"**{name}** is not a page, button or field of the application.")
-    return issues
+
+
+def _invented(texts: list[str], known: set[str]) -> list[str]:
+    """Names in bold that nobody will find on the screen."""
+    names = dict.fromkeys(name for text in texts for name in _BOLD.findall(text))
+    return [name for name in names if _plain(name) not in known]
+
+
+def _plain(name: str) -> str:
+    return name.replace("*", "").strip(" .,:;\"'").lower()

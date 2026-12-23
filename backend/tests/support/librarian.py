@@ -46,7 +46,7 @@ class Librarian:
             (architect.DATA_MODEL_GUIDE, "data", lambda _: architect.example("data")),
             (architect.REPORTS_GUIDE, "reports", lambda _: architect.example("reports")),
             (architect.INTERFACE_GUIDE, "interface", lambda _: architect.example("interface")),
-            ('Fill "coverage"', "plan", lambda _: json.dumps(plan_draft())),
+            (planner.NOTES_GUIDE, "plan", lambda _: json.dumps(plan_draft())),
             ("Interface tests that exist", "scenarios", _scenarios),
             ("Write the user guide", "guide", lambda _: _guide()),
             ("Review the code of the task", "review", lambda _: '{"findings": []}'),
@@ -65,14 +65,7 @@ class Librarian:
 
 def plan_draft() -> dict[str, object]:
     work = [t for t in planner.outline_plan(BLUEPRINT).tasks if t.kind.is_development]
-    return {
-        "tasks": [{"task": t.key, "priority": "must", "notes": f"Mind {t.key}."} for t in work],
-        "coverage": [
-            {"criterion": "AC-1.1", "tasks": ["BE-3", "FE-2"]},
-            {"criterion": "AC-1.2", "tasks": ["FE-2"]},
-            {"criterion": "AC-2.1", "tasks": ["BE-4", "FE-1"]},
-        ],
-    }
+    return {"tasks": [{"task": t.key, "notes": f"Mind {t.key}."} for t in work]}
 
 
 def spending_draft() -> AcceptanceDraft:

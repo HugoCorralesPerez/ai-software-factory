@@ -9,6 +9,7 @@ import pytest
 from ai_factory.agents import architect, planner, product_analyst
 from ai_factory.agents.workbench import ProjectBrief
 from ai_factory.domain.errors import AgentOutputError
+from ai_factory.domain.requirements import Priority, RequirementsSpec
 from ai_factory.domain.technologies import other_technologies
 from ai_factory.generator import conventions
 from ai_factory.generator.scaffold import TEMPLATE_DIR
@@ -161,14 +162,7 @@ def test_application_names_are_safe_everywhere(raw: str, expected: str) -> None:
 
 def plan_draft() -> dict[str, object]:
     work = [t for t in planner.outline_plan(BLUEPRINT).tasks if t.kind.is_development]
-    return {
-        "tasks": [{"task": t.key, "priority": "must", "notes": f"Mind {t.key}."} for t in work],
-        "coverage": [
-            {"criterion": "AC-1.1", "tasks": ["BE-3", "FE-2"]},
-            {"criterion": "AC-1.2", "tasks": ["FE-2"]},
-            {"criterion": "AC-2.1", "tasks": ["BE-4", "FE-1"]},
-        ],
-    }
+    return {"tasks": [{"task": t.key, "notes": f"Mind {t.key}."} for t in work]}
 
 
 def test_every_agent_file_belongs_to_exactly_one_task() -> None:
@@ -183,29 +177,27 @@ def test_every_agent_file_belongs_to_exactly_one_task() -> None:
     assert owner.depends_on == ["BE-1", "BE-2"]
 
 
-def test_the_planner_adds_notes_and_coverage(database: Database, tmp_path: Path) -> None:
+def test_the_planner_adds_notes(database: Database, tmp_path: Path) -> None:
     provider = ScriptedProvider([json.dumps(plan_draft())])
     plan = planner.plan(make_bench(database, provider, tmp_path), BLUEPRINT, REQUIREMENTS)
     books = plan.task("BE-3")
     assert books is not None
-    assert (books.notes, books.criteria) == ("Mind BE-3.", ["AC-1.1"])
+    assert (books.notes, books.criteria) == ("Mind BE-3.", ["AC-1.1", "AC-1.2"])
+    question = provider.requests[0].messages[0].content
+    assert "Given a book without a title" in question
+    assert "price (decimal" in question
 
 
-def test_notes_about_tasks_that_do_not_exist_are_refused(
-    database: Database, tmp_path: Path
-) -> None:
-    wrong = json.loads(json.dumps(plan_draft()).replace('"BE-4"', '"BE-9"'))
-    wrong["coverage"].pop(0)
-    provider = ScriptedProvider([json.dumps(wrong), json.dumps(plan_draft())])
-    planner.plan(make_bench(database, provider, tmp_path), BLUEPRINT, REQUIREMENTS)
-    complaint = provider.requests[1].messages[-1].content
-    for problem in (
-        "Task BE-4 has no notes",
-        "There is no task BE-9",
-        "Criterion AC-1.1 is not covered",
-        "AC-2.1: there is no task BE-9",
-    ):
-        assert problem in complaint
+def test_only_missing_notes_are_worth_another_question(database: Database, tmp_path: Path) -> None:
+    extra = plan_draft()
+    invented = {"task": "BE-99", "notes": "Add a table of loans."}
+    extra["tasks"] = [*extra["tasks"], invented]  # type: ignore[misc]
+    incomplete = json.loads(json.dumps(plan_draft()).replace("Mind BE-4.", " "))
+    provider = ScriptedProvider([json.dumps(incomplete), json.dumps(extra)])
+    plan = planner.plan(make_bench(database, provider, tmp_path), BLUEPRINT, REQUIREMENTS)
+    assert "Task BE-4 has no notes" in provider.requests[1].messages[-1].content
+    assert plan.task("BE-99") is None
+    assert all(task.notes for task in plan.tasks if task.kind.is_development)
 
 
 def test_the_run_goes_on_without_the_planner_and_says_so(
@@ -215,9 +207,43 @@ def test_the_run_goes_on_without_the_planner_and_says_so(
     plan = planner.plan(bench, BLUEPRINT, REQUIREMENTS)
     spending = plan.task("BE-4")
     assert spending is not None
-    assert spending.criteria == ["AC-2.1"]
-    covered = {criterion for task in plan.tasks for criterion in task.criteria}
-    assert covered == {"AC-1.1", "AC-1.2", "AC-2.1"}
+    assert (spending.notes, spending.criteria) == ("", ["AC-2.1"])
+    messages = [event.message for event in bench.journal.events()]
+    assert any("without them" in message for message in messages)
+
+
+def requirements_about(title: str, then: str, priority: str = "must") -> RequirementsSpec:
+    draft = PRODUCT.model_copy(deep=True)
+    item = draft.functional[0]
+    item.title, item.priority = title, Priority(priority)
+    item.acceptance_criteria = item.acceptance_criteria[:1]
+    criterion = item.acceptance_criteria[0]
+    criterion.given, criterion.when, criterion.then = "some data", "the librarian looks", then
+    draft.functional = [item]
+    return RequirementsSpec.from_drafts(draft, QUALITY)
+
+
+@pytest.mark.parametrize(
+    ("title", "then", "owners"),
+    [
+        ("Filter books by author", "only the books of that author appear", ["BE-3", "FE-2"]),
+        ("Manage authors", "the author appears in the list", ["BE-2", "FE-3"]),
+        ("Monthly acquisitions", "the total spent in the month is 30", ["BE-4", "FE-1"]),
+        ("Works on phones", "nothing is cut", ["FE-1"]),
+    ],
+)
+def test_criteria_go_to_the_tasks_they_talk_about(title: str, then: str, owners: list[str]) -> None:
+    requirements = requirements_about(title, then)
+    plan = planner.trace(planner.outline_plan(BLUEPRINT), BLUEPRINT, requirements)
+    assert [task.key for task in plan.tasks if task.criteria] == owners
+
+
+def test_a_task_is_as_important_as_what_it_serves() -> None:
+    requirements = requirements_about("Manage authors", "the author appears", "could")
+    plan = planner.trace(planner.outline_plan(BLUEPRINT), BLUEPRINT, requirements)
+    priorities = {task.key: task.priority.value for task in plan.tasks}
+    assert (priorities["BE-2"], priorities["FE-3"]) == ("could", "could")
+    assert priorities["BE-1"] == "must"
 
 
 def test_other_agents_do_give_up_when_a_model_never_answers_well(

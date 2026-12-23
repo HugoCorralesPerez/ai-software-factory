@@ -4,6 +4,7 @@ Both follow the same procedure with different knowledge. An answer is only accep
 been stored in the project, formatted, compiled and compared with its contract.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from ai_factory.agents.answers import ask_code
@@ -14,8 +15,9 @@ from ai_factory.domain.blueprint import Blueprint
 from ai_factory.domain.requirements import RequirementsSpec
 from ai_factory.generator.units import FileUnit
 from ai_factory.quality.inspection import check_file, check_source, format_file
+from ai_factory.quality.python_imports import add_missing_imports, modules_of
 from ai_factory.quality.tidy import exports_of, tidy
-from ai_factory.workspace.files import Change
+from ai_factory.workspace.files import Change, ProjectFiles
 
 _TIDY_ROUNDS = 3
 """Removing a value can leave an import without use, so once is not always enough."""
@@ -111,7 +113,7 @@ def _produce(bench: Workbench, order: Order, purpose: str, prompt: str) -> Chang
     unit, author = order.unit, author_of(order.unit)
     tools = bench.tools.for_task(order.task_id)
     original = bench.files.read(unit.path) if bench.files.exists(unit.path) else None
-    exports = {} if unit.kind.is_backend else exports_of(bench.files)
+    correct = _mechanical_corrections(bench.files, unit)
 
     def check(code: str) -> list[str]:
         problems = check_source(unit, code)
@@ -121,10 +123,8 @@ def _produce(bench: Workbench, order: Order, purpose: str, prompt: str) -> Chang
             bench.files.write(unit.path, code, author=author)
             format_file(tools, unit)
             problems = check_file(tools, order.blueprint, unit)
-            if not problems or unit.kind.is_backend:
-                return problems
-            code = tidy(unit.path, bench.files.read(unit.path), problems, exports)
-            if code == bench.files.read(unit.path):
+            code = correct(bench.files.read(unit.path), problems)
+            if not problems or code == bench.files.read(unit.path):
                 return problems
         return problems
 
@@ -134,3 +134,12 @@ def _produce(bench: Workbench, order: Order, purpose: str, prompt: str) -> Chang
         check,
     )
     return bench.files.describe(unit.path, original, author=author)
+
+
+def _mechanical_corrections(files: ProjectFiles, unit: FileUnit) -> Callable[[str, list[str]], str]:
+    """What has only one right answer never goes back to the model."""
+    if unit.kind.is_backend:
+        modules = modules_of(files)
+        return lambda code, problems: add_missing_imports(code, problems, modules)
+    exports = exports_of(files)
+    return lambda code, problems: tidy(unit.path, code, problems, exports)

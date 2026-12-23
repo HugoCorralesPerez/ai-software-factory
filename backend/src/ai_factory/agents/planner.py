@@ -1,16 +1,16 @@
 """Blueprint -> plan.
 
-Which tasks exist and how they depend on each other follows from the blueprint, so no model is
-asked: an invented or forgotten task would cost a whole run. The agent adds what needs judgement:
-priorities, warnings for the developers and which tasks satisfy each criterion.
+Which tasks exist, what each one waits for, how important it is and which criteria concern it follow
+from the design, so no model is asked: an invented or forgotten task would cost a whole run. The
+agent adds what needs judgement: what whoever develops each task has to watch out for.
 """
 
-from collections import Counter
 from typing import Annotated
 
 from pydantic import Field
 
 from ai_factory.agents.answers import ask_structured
+from ai_factory.agents.architect import describe_entities, describe_reports
 from ai_factory.agents.profiles import PLATFORM, AgentRole
 from ai_factory.agents.wording import shared_words
 from ai_factory.agents.workbench import Workbench, question
@@ -33,18 +33,11 @@ ROLE = AgentRole.PLANNER
 
 class TaskNotesDraft(Draft):
     task: ShortText
-    priority: Priority
     notes: Annotated[str, Field(max_length=500)]
 
 
-class CoverageDraft(Draft):
-    criterion: ShortText
-    tasks: Annotated[list[ShortText], Field(min_length=1, max_length=5)]
-
-
 class PlanDraft(Draft):
-    tasks: Annotated[list[TaskNotesDraft], Field(max_length=40)]
-    coverage: Annotated[list[CoverageDraft], Field(max_length=60)]
+    tasks: Annotated[list[TaskNotesDraft], Field(max_length=60)]
 
 
 def plan(
@@ -54,109 +47,144 @@ def plan(
     *,
     task_id: str | None = None,
 ) -> Plan:
-    skeleton = outline_plan(blueprint)
+    skeleton = trace(outline_plan(blueprint), blueprint, requirements)
     work = [task for task in skeleton.tasks if task.kind.is_development]
-    listed = "\n".join(f"{t.key} ({t.agent}) {t.title}: {t.description}" for t in work)
-    criteria = "\n".join(f"{c.id} {c.sentence}" for c in requirements.acceptance_criteria)
-    edge_cases = "\n".join(
-        f"- {item.situation}: {item.expected_behavior}" for item in requirements.edge_cases
-    )
-    prompt = (
-        f"{requirements.product_name}: {requirements.summary}\n\nTasks:\n{listed}\n\n"
-        f"Acceptance criteria:\n{criteria}\n\nSpecial cases:\n{edge_cases}\n\n"
-        'Fill "tasks" with every task of the list, its priority and one or two sentences of notes. '
-        'Fill "coverage" with every criterion and the keys of the tasks that satisfy it.'
-    )
     try:
         draft = ask_structured(
             bench.gateway,
             question(
-                ROLE, "Priorities and coverage", prompt, task_id=task_id, max_output_tokens=6000
+                ROLE,
+                "Notes for the developers",
+                _question(blueprint, requirements, work),
+                task_id=task_id,
+                max_output_tokens=4000,
             ),
             PlanDraft,
-            lambda answer: review_plan(answer, work, requirements),
+            lambda answer: review_notes(answer, work),
         )
     except AgentOutputError as error:
         bench.journal.event(
             "plan",
-            "The planner gave no usable notes: priorities are the default ones and criteria were "
-            "assigned to tasks by their wording",
+            "The planner gave no usable notes. The developers will work without them",
             level="warning",
             agent=ROLE,
             task_id=task_id,
             data={"issues": error.issues[:10]},
         )
-        return assign_by_wording(skeleton, requirements)
-    return _apply(skeleton, draft)
+        return skeleton
+    notes = {item.task: item.notes.strip() for item in reversed(draft.tasks)}
+    return Plan(
+        tasks=[
+            task.model_copy(update={"notes": notes.get(task.key, "")}) for task in skeleton.tasks
+        ]
+    )
 
 
-def review_plan(
-    draft: PlanDraft, work: list[PlannedTask], requirements: RequirementsSpec
-) -> list[str]:
-    keys = {task.key for task in work}
-    criteria = [criterion.id for criterion in requirements.acceptance_criteria]
-    described = Counter(item.task for item in draft.tasks)
-    covered = Counter(item.criterion for item in draft.coverage)
-    issues = [f"Task {key} has no notes." for key in sorted(keys - described.keys())]
-    issues += [f"There is no task {key}." for key in sorted(described.keys() - keys)]
-    issues += [f"Task {key} appears {n} times." for key, n in described.items() if n > 1]
-    issues += [f"Criterion {c} is not covered by any task." for c in criteria if c not in covered]
-    issues += [f"There is no criterion {c}." for c in covered if c not in criteria]
-    issues += [
-        f"{item.criterion}: there is no task {key}."
-        for item in draft.coverage
-        for key in item.tasks
-        if key not in keys
-    ]
-    return issues
+def _question(blueprint: Blueprint, requirements: RequirementsSpec, work: list[PlannedTask]) -> str:
+    listed = []
+    for task in work:
+        listed.append(f"{task.key} {task.title}. {task.description}")
+        listed += [
+            f"    {criterion.sentence}"
+            for identifier in task.criteria
+            if (criterion := requirements.criterion(identifier)) is not None
+        ]
+    cases = [f"- {c.situation}: {c.expected_behavior}" for c in requirements.edge_cases]
+    return "\n\n".join(
+        [
+            f"{requirements.product_name}: {requirements.summary}",
+            f"The application stores:\n{describe_entities(blueprint.entities)}",
+            f"It calculates:\n{describe_reports(blueprint.reports)}",
+            "Tasks, with the behaviour that the user will check:\n" + "\n".join(listed),
+            "Special cases:\n" + "\n".join(cases),
+            NOTES_GUIDE,
+        ]
+    )
 
 
-def _apply(skeleton: Plan, draft: PlanDraft) -> Plan:
-    notes = {item.task: item for item in draft.tasks}
+NOTES_GUIDE = """\
+Write the notes of every task: in one or two sentences, what is easy to get wrong in it. Name the \
+exact fields and values above. The design is closed: notes never add fields, reports or pages."""
+
+
+def review_notes(draft: PlanDraft, work: list[PlannedTask]) -> list[str]:
+    """Notes for tasks that do not exist do no harm: they are left out."""
+    described = {item.task for item in draft.tasks if item.notes.strip()}
+    return [f"Task {task.key} has no notes." for task in work if task.key not in described]
+
+
+# Criteria and priorities --------------------------------------------------------------------------
+
+_IMPORTANCE = (Priority.MUST, Priority.SHOULD, Priority.COULD)
+
+
+def trace(skeleton: Plan, blueprint: Blueprint, requirements: RequirementsSpec) -> Plan:
+    """Give each criterion to the page and to the part of the backend that deal most with it."""
     criteria: dict[str, list[str]] = {}
-    for item in draft.coverage:
-        for key in item.tasks:
-            criteria.setdefault(key, []).append(item.criterion)
+    priorities: dict[str, list[Priority]] = {}
+    pages = [t for t in skeleton.tasks if t.kind is TaskKind.PAGE]
+    logic = [t for t in skeleton.tasks if t.kind in {TaskKind.RESOURCE, TaskKind.REPORT}]
+    for item in requirements.functional:
+        for criterion in requirements.criteria_for(item.id):
+            wanted = _Wanted(blueprint, item.title, criterion.sentence)
+            owners = [max(pages, key=wanted.closeness), max(logic, key=wanted.closeness)]
+            for owner in owners:
+                # Some criteria are only about the screen: no part of the backend deals with them.
+                if owner.kind is TaskKind.PAGE or wanted.is_about(owner):
+                    criteria.setdefault(owner.key, []).append(criterion.id)
+                    priorities.setdefault(owner.key, []).append(item.priority)
     return Plan(
         tasks=[
             task.model_copy(
                 update={
-                    "notes": notes[task.key].notes.strip(),
-                    "priority": notes[task.key].priority,
-                    "criteria": sorted(set(criteria.get(task.key, [])), key=_natural),
+                    "criteria": criteria.get(task.key, []),
+                    # What serves no criterion is there because the design needs it.
+                    "priority": min(
+                        priorities.get(task.key, [Priority.MUST]), key=_IMPORTANCE.index
+                    ),
                 }
             )
-            if task.key in notes
-            else task
             for task in skeleton.tasks
         ]
     )
 
 
-def _natural(criterion: str) -> tuple[int, ...]:
-    """``AC-2.1`` goes before ``AC-10.1``."""
-    return tuple(int(part) for part in criterion.removeprefix("AC-").split(".") if part.isdigit())
+class _Wanted:
+    """What a criterion talks about, to be compared with what each task is called."""
 
+    def __init__(self, blueprint: Blueprint, title: str, sentence: str) -> None:
+        self._blueprint = blueprint
+        self._title = title
+        self._sentence = sentence
+        # "Filter transactions by category" is about transactions: the first thing that it names.
+        entities = [entity.label_plural for entity in blueprint.entities]
+        self._subject = next(
+            (name for word in title.split() for name in entities if shared_words(word, name)), ""
+        )
 
-def assign_by_wording(skeleton: Plan, requirements: RequirementsSpec) -> Plan:
-    """Give each criterion to the backend and frontend tasks that share most words with it."""
-    chosen: dict[str, list[str]] = {}
-    work = [t for t in skeleton.tasks if t.kind.is_development and t.kind is not TaskKind.MODELS]
-    for criterion in requirements.acceptance_criteria:
-        for agent in (AgentRole.BACKEND_DEVELOPER, AgentRole.FRONTEND_DEVELOPER):
-            candidates = [task for task in work if task.agent == agent]
-            if candidates:
-                best = max(
-                    candidates,
-                    key=lambda t: shared_words(criterion.sentence, f"{t.title} {t.description}"),
-                )
-                chosen.setdefault(best.key, []).append(criterion.id)
-    return Plan(
-        tasks=[
-            task.model_copy(update={"criteria": chosen.get(task.key, [])})
-            for task in skeleton.tasks
-        ]
-    )
+    def is_about(self, task: PlannedTask) -> bool:
+        """The requirement names it, or the criterion says two of its words."""
+        return self._mentions(self._names(task)[0]) >= 4
+
+    def closeness(self, task: PlannedTask) -> int:
+        name, details = self._names(task)
+        same_subject = bool(self._subject) and shared_words(self._subject, name) > 0
+        return (
+            self._mentions(name)
+            + (4 if same_subject else 0)
+            + shared_words(f"{self._title} {self._sentence}", details)
+        )
+
+    def _mentions(self, name: str) -> int:
+        return 4 * shared_words(self._title, name) + 2 * shared_words(self._sentence, name)
+
+    def _names(self, task: PlannedTask) -> tuple[str, str]:
+        """What a person calls it, and the rest of what is known about it."""
+        if task.kind is not TaskKind.PAGE:
+            return task.subject.replace("_", " "), task.description
+        page = next(page for page in self._blueprint.pages if page.name == task.subject)
+        widgets = " ".join(widget.title for widget in page.widgets)
+        return f"{page.title} {page.managed_resource or ''}", f"{task.description} {widgets}"
 
 
 # The tasks themselves -----------------------------------------------------------------------------

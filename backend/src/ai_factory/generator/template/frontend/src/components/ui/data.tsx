@@ -84,7 +84,8 @@ export function DataTable<T>({
 }: DataTableProps<T>) {
   if (rows.length === 0) return <>{empty}</>;
   return (
-    <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+    // "relative" keeps the hidden texts of the table inside the part that scrolls.
+    <div className="relative overflow-x-auto rounded-xl border border-line bg-surface">
       <table className="w-full text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>

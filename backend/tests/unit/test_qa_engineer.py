@@ -129,13 +129,22 @@ def test_criteria_are_judged_only_by_tests_that_ran() -> None:
             "FR-2": AcceptanceDraft.model_validate_json(spending_draft()),
         }
     )
-    file, _, name = labels[label].partition("::")
-    passed = Case(SuiteName.FRONTEND, name, CaseStatus.PASSED, file=file)
+    component, journey = (test.split("::") for test in labels[label])
+    passed = Case(SuiteName.FRONTEND, component[1], CaseStatus.PASSED, file=component[0])
     report = Report((SuiteResult.from_cases(SuiteName.FRONTEND, [passed], duration_ms=1),))
-    results = verify_criteria(REQUIREMENTS, plan, report.with_criteria(plan.evidence(BLUEPRINT)))
+    evidence = plan.evidence(BLUEPRINT)
+    results = verify_criteria(REQUIREMENTS, plan, report.with_criteria(evidence))
     assert [(r.criterion, r.verdict) for r in results] == [
         ("AC-1.1", Verdict.VERIFIED),
         ("AC-1.2", Verdict.UNVERIFIED),
         ("AC-2.1", Verdict.UNVERIFIED),
     ]
     assert [r.reason for r in results[1:]] == ["Only a person can judge it", "No test proves it"]
+
+    # What happens in the browser with the real server has the last word.
+    failed = Case(
+        SuiteName.E2E, journey[1], CaseStatus.FAILED, file=journey[0], message="It is there"
+    )
+    report = report.updated([SuiteResult.from_cases(SuiteName.E2E, [failed], duration_ms=1)])
+    result = verify_criteria(REQUIREMENTS, plan, report.with_criteria(evidence))[0]
+    assert (result.verdict, result.reason) == (Verdict.FAILED, "It is there")

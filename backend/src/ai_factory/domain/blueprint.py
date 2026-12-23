@@ -452,6 +452,7 @@ def _entity_endpoints(entity: Entity) -> list[Endpoint]:
     item_path = f"{entity.path}/{{{entity.id_param}}}"
     read = f"{entity.name}Read"
     lower = entity.label.lower()
+    one = naming.with_article(lower)
     endpoints = [
         Endpoint(
             method="GET",
@@ -479,7 +480,7 @@ def _entity_endpoints(entity: Entity) -> list[Endpoint]:
                 method="POST",
                 path=entity.path,
                 operation=f"create_{entity.singular}",
-                summary=f"Create a {lower}",
+                summary=f"Create {one}",
                 kind="create",
                 source=entity.resource,
                 request_schema=f"{entity.name}Create",
@@ -493,7 +494,7 @@ def _entity_endpoints(entity: Entity) -> list[Endpoint]:
                 method="PUT",
                 path=item_path,
                 operation=f"update_{entity.singular}",
-                summary=f"Replace a {lower}",
+                summary=f"Replace {one}",
                 kind="update",
                 source=entity.resource,
                 request_schema=f"{entity.name}Update",
@@ -506,7 +507,7 @@ def _entity_endpoints(entity: Entity) -> list[Endpoint]:
                 method="DELETE",
                 path=item_path,
                 operation=f"delete_{entity.singular}",
-                summary=f"Delete a {lower}",
+                summary=f"Delete {one}",
                 kind="delete",
                 source=entity.resource,
                 status=204,

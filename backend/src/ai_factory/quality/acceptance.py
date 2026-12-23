@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from ai_factory.domain.blueprint import Blueprint
 from ai_factory.domain.requirements import RequirementsSpec
 from ai_factory.generator import typescript_tests
+from ai_factory.quality.journeys import journeys
 from ai_factory.quality.oracle import Scalar
 from ai_factory.quality.results import Case, CaseStatus, Report
 from ai_factory.quality.scenario_code import acceptance_path, locate_check, scenario_tests
@@ -92,8 +93,8 @@ class AcceptancePlan(BaseModel):
             ):
                 proofs.setdefault(f"{path}::{name}", []).append(scenario.criterion)
             for item in draft.interface:
-                for label in item.tests:
-                    proofs.setdefault(labels[label], []).append(item.criterion)
+                for test in (test for label in item.tests for test in labels[label]):
+                    proofs.setdefault(test, []).append(item.criterion)
         return {test: tuple(dict.fromkeys(criteria)) for test, criteria in proofs.items()}
 
     def reason_for_manual(self, criterion: str) -> str | None:
@@ -108,21 +109,31 @@ class AcceptancePlan(BaseModel):
         )
 
 
-def interface_tests(blueprint: Blueprint) -> dict[str, str]:
-    """Derived tests of the interface: ``Books: creates a book`` -> ``file::name``."""
+def interface_tests(blueprint: Blueprint) -> dict[str, tuple[str, ...]]:
+    """What is tested of the interface, and the tests (``file::name``) that do it.
+
+    ``Books: creates a book`` is proved by a component test, which is precise, and by the same
+    action in a browser against the real server, which is convincing.
+    """
     return dict(_interface_tests(blueprint.model_dump_json()))
 
 
 @lru_cache(maxsize=8)
-def _interface_tests(blueprint_json: str) -> tuple[tuple[str, str], ...]:
+def _interface_tests(blueprint_json: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
     blueprint = Blueprint.model_validate_json(blueprint_json)
+    travelled = [journey for journey in journeys(blueprint) if journey.proves]
     found = []
     for page in blueprint.pages:
         source = typescript_tests.page_tests(blueprint, page)
         path = f"frontend/src/pages/{page.component}.test.tsx"
         for raw in _TEST_NAME.findall(source):
             name = json.loads(f'"{raw}"')
-            found.append((f"{page.title}: {name}", f"{path}::{name}"))
+            same = [
+                journey.identity
+                for journey in travelled
+                if journey.name.startswith(f"{page.title}: ") and name.startswith(journey.proves)
+            ]
+            found.append((f"{page.title}: {name}", (f"{path}::{name}", *same)))
     return tuple(found)
 
 

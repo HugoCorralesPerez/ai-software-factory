@@ -15,7 +15,7 @@ from ai_factory.quality.acceptance import (
     verify_criteria,
 )
 from ai_factory.quality.failures import Failure
-from ai_factory.quality.rehearsal import review_acceptance
+from ai_factory.quality.rehearsal import RESTART, needs_scenario, review_acceptance
 from ai_factory.quality.results import Case, CaseStatus, Report, SuiteName, SuiteResult
 from ai_factory.quality.scenario_code import compile_acceptance, locate_check, scenario_tests
 from ai_factory.quality.scenarios import (
@@ -82,13 +82,37 @@ def test_an_interface_test_does_not_prove_a_figure(database: Database, tmp_path:
     provider = ScriptedProvider([easy, spending_draft()])
     bench = make_bench(database, provider, tmp_path)
     draft = qa_engineer.write_scenarios(bench, BLUEPRINT, requirements, SPENDING)
-    assert "interface tests do not check figures" in provider.requests[1].messages[-1].content
+    assert "Prove it with a scenario" in provider.requests[1].messages[-1].content
     assert [s.criterion for s in draft.scenarios] == [criterion.id]
 
     stubborn = make_bench(database, ScriptedProvider(lambda _: easy), tmp_path)
     draft = qa_engineer.write_scenarios(stubborn, BLUEPRINT, requirements, SPENDING)
     assert draft.interface == []
     assert [m.criterion for m in draft.manual] == [criterion.id]
+
+
+@pytest.mark.parametrize(
+    ("outcome", "expected"),
+    [
+        ("the page shows a balance of 700", True),
+        ("the system shows an error and keeps the form open", True),
+        ("the transaction is saved with that category", True),
+        ("the list shows no transactions", True),
+        ("the form shows a list of categories to choose from", False),
+        ("the page asks for a confirmation", False),
+        ("the transactions and budgets are still there", False),
+    ],
+)
+def test_what_the_interface_cannot_prove(outcome: str, expected: bool) -> None:
+    criterion = REQUIREMENTS.acceptance_criteria[0].model_copy(update={"then": outcome})
+    assert needs_scenario(criterion) is expected
+
+
+def test_the_whole_application_proves_that_data_survives() -> None:
+    labels = interface_tests(BLUEPRINT)
+    assert labels[RESTART] == ("::Data survives a restart",)
+    phone = [name for name in labels if name.endswith("fits the screen of a phone")]
+    assert len(phone) == len(BLUEPRINT.pages)
 
 
 def test_the_second_calculation_is_blind(database: Database, tmp_path: Path) -> None:

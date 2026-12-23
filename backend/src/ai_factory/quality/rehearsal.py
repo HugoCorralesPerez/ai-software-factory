@@ -22,6 +22,9 @@ from ai_factory.quality.scenarios import (
     variable,
 )
 
+RESTART = "Application: keeps its data after a restart"
+"""The one test of the whole application that proves something about the data."""
+
 _ON_ONE_RECORD = frozenset({"retrieve", "update", "delete"})
 _UNKNOWN = -1
 
@@ -50,10 +53,26 @@ def review_acceptance(
     return issues
 
 
-def unproved_figures(draft: AcceptanceDraft, criteria: list[AcceptanceCriterion]) -> list[str]:
-    """Criteria that expect a figure and only have interface tests, which do not check figures."""
-    only_seen = {i.criterion for i in draft.interface} - {s.criterion for s in draft.scenarios}
-    return [c.id for c in criteria if c.id in only_seen and re.search(r"\d", c.then)]
+_DECIDED_BY_THE_API = re.compile(
+    r"\d|\b(?:no|only|error|invalid|unchanged|saved?|stored?|updated?"
+    r"|reject\w*|creat\w+|delet\w+|remov\w+)\b",
+    re.IGNORECASE,
+)
+
+
+def needs_scenario(criterion: AcceptanceCriterion) -> bool:
+    """Whether the outcome is a figure, a rejection or a change in the data.
+
+    The tests of the interface answer with prepared data, so they cannot prove any of the three.
+    """
+    return _DECIDED_BY_THE_API.search(criterion.then) is not None
+
+
+def only_seen(draft: AcceptanceDraft, criteria: list[AcceptanceCriterion]) -> list[str]:
+    """Criteria that need a scenario and only have tests of the interface."""
+    seen = {item.criterion for item in draft.interface if RESTART not in item.tests}
+    seen -= {scenario.criterion for scenario in draft.scenarios}
+    return [c.id for c in criteria if c.id in seen and needs_scenario(c)]
 
 
 def review_scenario(blueprint: Blueprint, scenario: ScenarioDraft) -> list[str]:

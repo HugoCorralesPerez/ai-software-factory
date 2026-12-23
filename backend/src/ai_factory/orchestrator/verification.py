@@ -67,6 +67,8 @@ def prepare_acceptance(ctx: RunContext) -> None:
         for requirement, draft in project.acceptance.drafts.items()
         if draft.scenarios
     )
+    if not written:
+        _forget_outdated_proofs(ctx)
     missing = [r for r in project.requirements.functional if r.id not in project.acceptance.drafts]
     if not missing and written:
         return
@@ -86,6 +88,22 @@ def prepare_acceptance(ctx: RunContext) -> None:
     )
     if task_id:
         journal.set_task_status(task_id, TaskStatus.COMPLETED, summary=_acceptance_summary(project))
+
+
+def _forget_outdated_proofs(ctx: RunContext) -> None:
+    """After a pause the platform may be a newer version, with stricter rules than yesterday."""
+    project = ctx.project
+    for requirement, draft in list(project.acceptance.drafts.items()):
+        criteria = project.requirements.criteria_for(requirement)
+        if issues := qa_engineer.review_proofs(project.blueprint, draft, criteria):
+            del project.acceptance.drafts[requirement]
+            ctx.journal.event(
+                "tests",
+                f"The proofs of {requirement} are written again: {issues[0]}",
+                level="warning",
+                agent=AgentRole.QA_ENGINEER,
+                task_id=project.task_id("QA-1"),
+            )
 
 
 def _save_acceptance(ctx: RunContext, *, unfinished: bool = False) -> None:

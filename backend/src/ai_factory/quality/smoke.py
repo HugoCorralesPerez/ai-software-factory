@@ -23,6 +23,9 @@ from ai_factory.workspace.tools import ProjectTools
 _ASSET = re.compile(r'(?:src|href)="(/assets/[^"]+)"')
 
 
+SURVIVES = "Data survives a restart"
+
+
 def run_smoke(tools: ProjectTools, blueprint: Blueprint) -> SuiteResult:
     started = time.monotonic()
     with application(tools, "smoke") as app:
@@ -32,7 +35,7 @@ def run_smoke(tools: ProjectTools, blueprint: Blueprint) -> SuiteResult:
                 ("It serves the compiled interface", lambda: _interface(app.client)),
                 ("Every page opens from its address", lambda: _addresses(app.client, blueprint)),
                 ("Unknown API addresses answer in JSON", lambda: _unknown(app.client)),
-                ("Data survives a restart", lambda: _persistence(app, blueprint)),
+                (SURVIVES, lambda: _persistence(app, blueprint)),
             ]
             cases += [_attempt(name, check) for name, check in checks]
     duration = round((time.monotonic() - started) * 1000)

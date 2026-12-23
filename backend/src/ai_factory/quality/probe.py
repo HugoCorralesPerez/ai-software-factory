@@ -18,6 +18,7 @@ import json
 import sys
 import traceback
 import types
+import warnings
 from typing import Any
 
 sys.path.insert(0, ".")
@@ -132,6 +133,8 @@ def _problems_of(
     from app.core.errors import NotFoundError
     from sqlalchemy.orm import Session
 
+    # Two tables without a condition that connects them: SQLAlchemy only warns about it.
+    warnings.filterwarnings("error", message=".*cartesian product")
     problems = []
     for call in calls:
         function = getattr(module, call["function"])

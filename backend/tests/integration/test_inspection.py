@@ -51,6 +51,7 @@ BACKEND_DEFECTS = [
     ("services/reports/collection_value.py", "total or Decimal(0)", "total", "fails on an empty database"),
     ("services/books.py", "return list(db.scalars(query))", "return []", "must return the stored records"),
     ("services/reports/monthly_acquisitions.py", "author=name", "author=name.title", "when there are records"),
+    ("services/reports/monthly_acquisitions.py", ".join(Book, Book.author_id == Author.id)", "", "cartesian product"),
     ("services/authors.py", "def delete_author", "def remove_author", "must define the function delete_author"),
     ("services/authors.py", "from sqlalchemy import select", "from sqlalchemy import selekt", "cannot be imported"),
 ]  # fmt: skip
@@ -136,6 +137,12 @@ def test_formatting_fixes_layout_and_import_order(
         ("backend/app/services/books.py", "eval('1')", "Dynamic code"),
         ("backend/app/services/books.py", 'db.execute(text("DELETE FROM books"))', "raw SQL"),
         ("backend/app/services/books.py", "x = 1  # noqa", "silencing"),
+        ("backend/app/services/books.py", "query.where(a == b & c >= d)", "and_(first, second)"),
+        (
+            "backend/app/services/books.py",
+            "query.where((a == b) & (c >= d))",
+            "and_(first, second)",
+        ),
         ("frontend/src/pages/BooksPage.tsx", "const x: any = 1;", "'any'"),
         ("frontend/src/pages/BooksPage.tsx", 'import x from "lodash";', "may not be imported"),
         ("frontend/src/pages/BooksPage.tsx", "<p dangerouslySetInnerHTML={x} />", "raw HTML"),

@@ -26,7 +26,8 @@ from ai_factory.security.advisories import AdvisoryReport, Package, check_adviso
 PYTHON_LOCK = TEMPLATE_DIR / "backend" / "requirements-dev.txt"
 NODE_MANIFEST = TEMPLATE_DIR / "frontend" / "package.json"
 NODE_LOCK = TEMPLATE_DIR / "frontend" / "package-lock.json"
-MINIMUM_NODE = (22, 12)
+SUPPORTED_NODE = "22.22.2, 24.15, 26 or newer"
+_OLDEST_PATCH = {22: (22, 22, 2), 24: (24, 15, 0)}
 
 _INSTALL_TIMEOUT = 1800
 _REQUIREMENT = re.compile(r"^([A-Za-z0-9._-]+)==([^\s;\\]+)", re.MULTILINE)
@@ -172,11 +173,16 @@ def find_node() -> Path:
         raise ToolchainMissingError("Node.js is not installed")
     node = Path(path).resolve()
     version = _node_version(node)
-    numbers = tuple(int(part) for part in version.split(".")[:2])
-    if numbers < MINIMUM_NODE:
-        wanted = ".".join(map(str, MINIMUM_NODE))
-        raise ToolchainMissingError(f"Node.js {version} is too old; {wanted} or newer is needed")
+    if not supports_node(version):
+        raise ToolchainMissingError(f"Node.js {version} does not work; {SUPPORTED_NODE} is needed")
     return node
+
+
+def supports_node(version: str) -> bool:
+    """What React Router and jsdom accept: the versions with long-term support, and from 26 on."""
+    numbers = tuple(int(part) for part in version.split("-", maxsplit=1)[0].split("."))
+    oldest = _OLDEST_PATCH.get(numbers[0])
+    return numbers >= oldest if oldest else numbers[0] >= 26
 
 
 def _node_version(node: Path) -> str:

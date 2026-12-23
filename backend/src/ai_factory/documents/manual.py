@@ -122,7 +122,9 @@ def readme(
             "What it does",
             bullets(f"**{f.title}.** {f.description}" for f in requirements.functional),
         ),
-        section("Requirements", "Python 3.12 or newer, Node 22.12 or newer and `make`."),
+        section(
+            "Requirements", "Python 3.12 or newer, Node 22.22.2, 24.15, 26 or newer, and `make`."
+        ),
         section("Run it", _COMMANDS),
         section("Configuration", _CONFIGURATION),
         section("Documentation", bullets(links)),

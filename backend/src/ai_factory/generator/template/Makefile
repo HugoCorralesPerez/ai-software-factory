@@ -1,4 +1,4 @@
-# Requires Python 3.12 or newer and Node 22.12 or newer.
+# Requires Python 3.12 or newer, and Node 22.22.2, 24.15, 26 or newer.
 
 PYTHON ?= python3
 VENV := backend/.venv

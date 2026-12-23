@@ -44,9 +44,11 @@ def analyse(
         question(
             ROLE,
             "Functional requirements",
-            f"{customer}\n\nDescribe the product and its functional requirements. Write two or "
-            "three acceptance criteria for each requirement, including one for invalid data or "
-            "an unusual case where it applies. The product name is short: two to four words.",
+            f"{customer}\n\nDescribe the product and its functional requirements: one for each "
+            "thing that people do with it, and never the same thing again in other words. Write "
+            "two or three acceptance criteria for each requirement, including one for invalid "
+            "data or an unusual case where it applies. The product name is short: two to four "
+            "words.",
             task_id=task_id,
             max_output_tokens=6000,
         ),

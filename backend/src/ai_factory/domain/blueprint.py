@@ -751,10 +751,28 @@ def build_reports(draft: ReportsDraft, entities: list[Entity], review: Review) -
         )
         for duplicated in _duplicates(f.name for f in report.fields):
             review.issues.append(f"Report '{name}' defines '{duplicated}' more than once.")
+        _check_figures_per_item(report, entities, review)
         reports.append(report)
     for duplicated in _duplicates(r.name for r in reports):
         review.issues.append(f"Report '{duplicated}' is defined more than once.")
     return reports
+
+
+def _check_figures_per_item(report: Report, entities: list[Entity], review: Review) -> None:
+    """A report answers with one object, so the figures of each category need a list."""
+    if any(field.type == "list" for field in report.fields):
+        return
+    chosen = {param.name for param in report.params}
+    for entity in entities:
+        names = {entity.singular, f"{entity.singular}_name"}
+        named = next((f.name for f in report.fields if f.name in names), None)
+        if named and not any(name.startswith(entity.singular) for name in chosen):
+            figures = ", ".join(f.name for f in report.fields)
+            review.issues.append(
+                f"Report '{report.name}' answers with one object, but '{named}' is the name of one "
+                f"{entity.label.lower()} among several. Put {figures} in the item_fields of a "
+                "field of type list, one item for each."
+            )
 
 
 def _build_report_fields(
@@ -796,7 +814,6 @@ _NEEDS_REPORT = frozenset(
         WidgetKind.PROGRESS,
     }
 )
-_NEEDS_RESOURCE = frozenset({WidgetKind.FORM, WidgetKind.FILTERS})
 
 
 def build_pages(
@@ -871,7 +888,12 @@ def _build_widgets(
                 f"report ({', '.join(sorted(report_names)) or 'none defined'}), not '{source}'."
             )
             continue
-        if item.kind in _NEEDS_RESOURCE and source not in resources:
+        if item.kind is WidgetKind.FILTERS and source not in resources:
+            review.notes.append(
+                f"{page}: '{item.title}' is not needed. Reports already have their own controls."
+            )
+            continue
+        if item.kind is WidgetKind.FORM and source not in resources:
             review.issues.append(
                 f"Page {page}: '{item.kind}' widget '{item.title}' must use a resource "
                 f"({', '.join(sorted(resources))}), not '{source}'."

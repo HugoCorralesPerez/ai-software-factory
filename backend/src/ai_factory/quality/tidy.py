@@ -22,8 +22,8 @@ _IMPORT = re.compile(
     re.MULTILINE,
 )
 _MISSING = re.compile(r"Cannot find name '(\w+)'")
-_UNUSED_IMPORT = re.compile(r"Identifier '(\w+)' is imported but never used")
-_UNUSED_VALUE = re.compile(r"^Line (\d+): Variable '(\w+)' is declared but never used")
+_UNUSED_IMPORT = re.compile(r"'(\w+)' is imported but never used")
+_UNUSED_VALUE = re.compile(r"^Line (\d+): \w+ '(\w+)' is declared but never used")
 _DESTRUCTURED = re.compile(r"^(?P<start>\s*const \{ )(?P<names>.+)(?P<end> \} = .+;)$")
 
 
@@ -186,11 +186,11 @@ def _remove_value(lines: list[str], index: int, name: str) -> None:
             del lines[index]
         return
     indent = line[: len(line) - len(line.lstrip())]
-    if not re.match(rf"{indent}const {name}\b", line):
+    if not re.match(rf"{indent}(const|type|interface|function) {name}\b", line):
         return
     for end in range(index, len(lines)):
         closes = lines[end].startswith(indent) and not lines[end][len(indent) :].startswith(" ")
-        if lines[end].endswith(";") and closes:
+        if closes and lines[end].endswith((";", "}")):
             del lines[index : end + 1]
             return
 

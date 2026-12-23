@@ -355,11 +355,8 @@ def _page_brief(blueprint: Blueprint, page: Page) -> str:
     ]
     if entity is not None:
         parts.append(_management_rules(entity))
-    if reports and any(r.params for r in reports):
-        parts.append(
-            "The user chooses the parameters of the reports with controls in the actions of "
-            "PageHeader, with a sensible default such as the current month."
-        )
+    if any(report.params for report in reports):
+        parts.append(_parameter_rules(blueprint, page, reports))
     parts += [
         f"Types, from ../api/types:\n```ts\n{_types(blueprint, entities, reports)}\n```",
         f"Hooks:\n{conventions.hooks_for(blueprint, page.sources)}\n{conventions.QUERY_NOTES}",
@@ -395,6 +392,40 @@ def _widget_lines(blueprint: Blueprint, page: Page) -> list[str]:
                 f"{widget.description}"
             )
     return lines
+
+
+_PARAMETER_CONTROLS = {
+    "month": ('TextField type="month"', "currentMonth()"),
+    "date": ('TextField type="date"', "today()"),
+    "integer": ('TextField type="number"', ""),
+    "string": ("TextField", ""),
+}
+
+
+def _parameter_rules(blueprint: Blueprint, page: Page, reports: list[Report]) -> str:
+    """Which control gives its value to each parameter, so that nobody has to guess."""
+    sources = [w.source for w in page.widgets if w.kind is WidgetKind.FILTERS]
+    filters = {
+        item.param
+        for source in sources
+        if (entity := blueprint.entity(source)) is not None
+        for item in entity.filters
+    }
+    lines = []
+    for param in {p.name: p for report in reports for p in report.params}.values():
+        control, first = _PARAMETER_CONTROLS[param.type]
+        if param.name in filters and first:
+            lines.append(
+                f"- {param.name}: it is filters.{param.name}, so it has no control of its own. "
+                f"That filter starts as {first}, which is also used while it is empty."
+            )
+        else:
+            start = f"starts as {first}" if first else "starts empty, which is sent as undefined"
+            lines.append(
+                f'- {param.name}: {control} with label "{naming.humanize(param.name)}" in the '
+                f"actions of PageHeader. It {start}."
+            )
+    return "Parameters of the reports, chosen by the user:\n" + "\n".join(lines)
 
 
 def _filter_controls(blueprint: Blueprint, resource: str) -> str:

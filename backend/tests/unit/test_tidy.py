@@ -61,7 +61,7 @@ def test_an_import_nobody_uses_disappears(exports: dict[str, Export]) -> None:
     )
     problems = [
         "Line 1: Identifier 'useCategories' is imported but never used. Consider removing it.",
-        "Line 3: Identifier 'SelectField' is imported but never used. Consider removing it.",
+        "Line 3: Type 'SelectField' is imported but never used. Consider removing it.",
     ]
     expected = 'import { TextField } from "../ui";\n\nexport const a = TextField;\n'
     assert tidy(FORM, code, problems, exports) == expected
@@ -100,6 +100,21 @@ def test_a_value_nobody_uses_disappears_whole(exports: dict[str, Export]) -> Non
         "  return rows ?? error;\n"
         "}\n"
     )
+
+
+def test_types_and_functions_nobody_uses_disappear_too(exports: dict[str, Export]) -> None:
+    code = (
+        "interface Row {\n  id: number;\n}\n"
+        "type Rows = Row[];\n"
+        "function total(rows: number[]) {\n  return rows.length;\n}\n"
+        "export const a = 1;\n"
+    )
+    problems = [
+        "Line 1: Interface 'Row' is declared but never used.",
+        "Line 4: Type 'Rows' is declared but never used.",
+        "Line 5: Function 'total' is declared but never used.",
+    ]
+    assert tidy(FORM, code, problems, exports) == "export const a = 1;\n"
 
 
 def test_what_needs_judgement_is_left_alone(exports: dict[str, Export]) -> None:

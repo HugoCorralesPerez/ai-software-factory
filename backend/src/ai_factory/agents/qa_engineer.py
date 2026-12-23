@@ -16,16 +16,18 @@ from ai_factory.domain.requirements import (
     LongText,
     RequirementsSpec,
 )
-from ai_factory.quality.acceptance import interface_tests
+from ai_factory.quality.acceptance import AcceptancePlan, interface_tests
 from ai_factory.quality.failures import Failure
 from ai_factory.quality.oracle import Scalar
 from ai_factory.quality.rehearsal import review_acceptance, review_scenario
+from ai_factory.quality.scenario_code import acceptance_path, compile_acceptance
 from ai_factory.quality.scenarios import (
     AcceptanceDraft,
     ManualCheckDraft,
     ScenarioDraft,
     describe_operations,
 )
+from ai_factory.workspace.files import Change
 
 ROLE = AgentRole.QA_ENGINEER
 
@@ -256,3 +258,41 @@ def diagnose(
         DiagnosisDraft,
         review,
     )
+
+
+# Its files ----------------------------------------------------------------------------------------
+
+
+def write_tests(
+    bench: Workbench,
+    blueprint: Blueprint,
+    requirements: RequirementsSpec,
+    plan: AcceptancePlan,
+) -> list[Change]:
+    """Compile the scenarios to pytest and lock the files: from now on only QA can touch them."""
+    contents = {
+        acceptance_path(requirement.id): compile_acceptance(
+            blueprint,
+            requirement,
+            requirements.criteria_for(requirement.id),
+            plan.drafts[requirement.id].scenarios,
+        )
+        for requirement in requirements.functional
+        if requirement.id in plan.drafts and plan.drafts[requirement.id].scenarios
+    }
+    if not contents:
+        return []
+    contents["backend/tests/acceptance/__init__.py"] = '"""Tests of the acceptance criteria."""\n'
+    before = {path: _current(bench, path) for path in contents}
+    for path, content in contents.items():
+        bench.files.unlock(path)
+        bench.files.write(path, content, author=ROLE)
+    bench.tools.ruff("Format the acceptance tests", "check", "--fix", "--quiet", "tests/acceptance")
+    bench.tools.ruff("Format the acceptance tests", "format", "--quiet", "tests/acceptance")
+    bench.files.lock(list(contents))
+    changes = [bench.files.describe(path, before[path], author=ROLE) for path in sorted(contents)]
+    return [change for change in changes if change is not None]
+
+
+def _current(bench: Workbench, path: str) -> str | None:
+    return bench.files.read(path) if bench.files.exists(path) else None

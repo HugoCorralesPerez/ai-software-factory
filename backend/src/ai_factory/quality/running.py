@@ -28,7 +28,9 @@ class RunningApplication:
         self._database = database
         self._process: SandboxProcess | None = None
         self.base_url = ""
-        self.client = httpx2.Client(timeout=10)
+        # One connection per request: a server that fails closes the one it was using, and the
+        # next request, which is innocent, would fail with it.
+        self.client = httpx2.Client(timeout=10, limits=httpx2.Limits(max_keepalive_connections=0))
 
     def start(self, check_stop: StopCheck = never_stop) -> None:
         port = free_port()

@@ -100,7 +100,7 @@ def test_a_diagnosis_can_only_point_at_a_suspect(database: Database, tmp_path: P
     [
         ("create_book", None),
         ("response.status_code == 200", (2, None)),
-        ('data["total_spent"]', (2, 0)),
+        ('"total_spent") ==', (2, 0)),
         ("author=Ursula", (2, 1)),
     ],
 )

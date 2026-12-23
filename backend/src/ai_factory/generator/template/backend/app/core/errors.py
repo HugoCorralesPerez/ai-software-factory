@@ -55,6 +55,13 @@ def register_error_handlers(app: FastAPI) -> None:
             content={"detail": "This change conflicts with existing data."},
         )
 
+    @app.exception_handler(OverflowError)
+    async def handle_huge_number(_request: Request, _error: OverflowError) -> JSONResponse:
+        # Python integers have no limit, the ones of the database do.
+        return JSONResponse(
+            status_code=422, content={"detail": "A number in the request is too large."}
+        )
+
     @app.exception_handler(Exception)
     async def handle_unexpected_error(_request: Request, _error: Exception) -> JSONResponse:
         # The server logs the traceback; the client only learns that it was not its fault.

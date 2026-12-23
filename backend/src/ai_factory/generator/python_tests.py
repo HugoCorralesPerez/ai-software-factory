@@ -196,6 +196,10 @@ def api_tests(blueprint: Blueprint, entity: Entity) -> str:
         f"def test_an_unknown_{singular}_is_not_found(client: TestClient) -> None:\n"
         + "".join(unknown)
     )
+    blocks.append(
+        "def test_an_id_too_large_for_the_database_is_rejected(client: TestClient) -> None:\n"
+        f'    assert client.get(f"{path}/{{10**30}}").status_code == 422\n'
+    )
     if entity.supports_update:
         blocks.append(_update_test(entity))
     if entity.supports_delete:

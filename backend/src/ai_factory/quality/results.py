@@ -56,6 +56,8 @@ class Case:
     frames: tuple[tuple[str, int], ...] = ()
     """Project files the error went through, the deepest one last."""
     criteria: tuple[str, ...] = ()
+    blocks_others: bool = False
+    """The file of a test could not be loaded, so nothing is known about the rest of its tests."""
 
     @property
     def identity(self) -> str:

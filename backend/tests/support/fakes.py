@@ -24,9 +24,13 @@ class ScriptedProvider:
         external: bool = False,
     ) -> None:
         self._always = replies if callable(replies) else None
-        self._replies = iter(()) if callable(replies) else iter(replies)
+        self._replies = [] if callable(replies) else list(replies)
         self._external = external
         self.requests: list[CompletionRequest] = []
+
+    def will_answer(self, *replies: Reply) -> None:
+        """Add answers to the script."""
+        self._replies += replies
 
     @property
     def name(self) -> str:
@@ -45,7 +49,7 @@ class ScriptedProvider:
     ) -> Completion:
         check_stop()
         self.requests.append(request)
-        reply: Reply = self._always or next(self._replies)
+        reply: Reply = self._always or self._replies.pop(0)
         if isinstance(reply, Exception):
             raise reply
         text = reply(request) if callable(reply) else reply

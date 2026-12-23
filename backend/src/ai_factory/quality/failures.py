@@ -23,7 +23,7 @@ from ai_factory.quality.results import Case, SuiteName
 from ai_factory.workspace.files import ProjectFiles, digest
 
 _MAX_REPORT = 3500
-_REQUEST = re.compile(r"client\.(get|post|put|delete)\(\s*f?\"(/api/[^\"?]*)")
+_REQUEST = re.compile(r"client\.(?:get|post|put|delete)\(\s*f?\"(/api/[^\"?]*)")
 _FORM_TESTS = ("creates ", "edits ", "does not send ", "keeps the form ")
 
 
@@ -130,20 +130,20 @@ def _behind_page(blueprint: Blueprint, case: Case) -> list[str]:
 
 
 def _behind_requests(blueprint: Blueprint, files: ProjectFiles, case: Case) -> list[str]:
-    """Files that answer the requests of a test, starting with the one that failed."""
+    """Files that answer the request that failed. The ones before it did what was expected."""
     if not files.exists(case.file) or not case.line:
         return []
     source = files.read(case.file).splitlines()[: case.line]
     start = max((i for i, line in enumerate(source) if line.startswith("def ")), default=0)
-    paths: list[str] = []
-    for _method, url in reversed(_REQUEST.findall("\n".join(source[start:]))):
-        report = next((r for r in blueprint.reports if r.path == url), None)
-        entity = next((e for e in blueprint.entities if f"{url}/".startswith(f"{e.path}/")), None)
-        if report is not None:
-            paths.append(report_unit(report).path)
-        elif entity is not None:
-            paths += _resource_files(entity)
-    return paths
+    urls = _REQUEST.findall("\n".join(source[start:]))
+    if not urls:
+        return []
+    url = urls[-1]
+    report = next((r for r in blueprint.reports if r.path == url), None)
+    if report is not None:
+        return [report_unit(report).path]
+    entity = next((e for e in blueprint.entities if f"{url}/".startswith(f"{e.path}/")), None)
+    return _resource_files(entity) if entity else []
 
 
 # The test itself ----------------------------------------------------------------------------------

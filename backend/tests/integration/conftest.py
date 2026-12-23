@@ -25,7 +25,7 @@ def toolchain() -> Toolchain:
     try:
         return ToolchainManager(Settings().home).current()
     except ToolchainMissingError:
-        pytest.skip("Toolchain not installed: run 'ai-factory toolchain build'")
+        pytest.skip("Toolchain not installed: run 'ai-factory setup'")
 
 
 @pytest.fixture(scope="session")

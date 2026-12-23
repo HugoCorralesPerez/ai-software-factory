@@ -2,6 +2,7 @@
 
 import logging
 import queue
+import shutil
 import threading
 import time
 from collections.abc import Callable
@@ -18,7 +19,7 @@ from ai_factory.orchestrator.engine import RunEngine, build_context, granted_opt
 from ai_factory.orchestrator.journal import RunJournal
 from ai_factory.orchestrator.stop import StopSignal
 from ai_factory.persistence.database import Database
-from ai_factory.persistence.models import Project, Run
+from ai_factory.persistence.models import Application, Project, Run
 from ai_factory.preferences import ProviderName, RunOptions, load_preferences
 from ai_factory.sandbox import select_sandbox
 from ai_factory.sandbox.base import Sandbox
@@ -191,9 +192,35 @@ class RunService:
         RunJournal(self._database, run_id).decide(approved=approved, comment=comment)
         self._queue.put(run_id)
 
+    def delete_project(self, project_id: str) -> list[str]:
+        """Delete a project and everything it left on the disk. Returns its applications."""
+        with self._lock, self._database.write() as session:
+            project = session.get(Project, project_id)
+            if project is None:
+                raise NotFoundError(f"Project {project_id} does not exist")
+            runs = session.scalars(select(Run).where(Run.project_id == project_id)).all()
+            if any(run.activity != RunActivity.FINISHED.value for run in runs):
+                raise ConflictError("Cancel its runs before deleting a project")
+            applications = session.scalars(
+                select(Application).where(Application.project_id == project_id)
+            ).all()
+            folders = [self._settings.workspaces_dir / run.id for run in runs]
+            packages = [self._settings.deliveries_dir / a.archive for a in applications]
+            session.delete(project)
+        for folder in folders:
+            shutil.rmtree(folder, ignore_errors=True)
+        for package in packages:
+            package.unlink(missing_ok=True)
+        return [application.id for application in applications]
+
     def progress(self, run_id: str) -> Progress | None:
         active = self._active.get(run_id)
         return next(iter(active.progress.values()), None) if active else None
+
+    def active_seconds(self, run_id: str) -> float | None:
+        """Time used by a run that is working now. The database only knows it phase by phase."""
+        active = self._active.get(run_id)
+        return active.stop.active_seconds if active else None
 
     def is_active(self, run_id: str) -> bool:
         return run_id in self._active

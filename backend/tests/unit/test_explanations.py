@@ -20,6 +20,7 @@ REMEDIES = {
     "Neither 'X' object associated with Book.day has an attribute 'day'": "Group by the date column",
     "AttributeError: 'Book' object has no attribute 'author'": "Join the other table",
     "Input should be an integer [input_value=<sqlalchemy.sql.functions.sum>]": "not executed",
+    "month\n Input should be '2024-01', '2024-02' or '2024-03'": "its type is Month",
 }
 
 

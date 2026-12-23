@@ -34,7 +34,8 @@ required and has no default."""
 SCHEMA_TYPES = """\
 string, text -> str with Field(min_length=1, max_length=...) when required
 integer -> int; decimal -> DecimalNumber with Field(max_digits=12, decimal_places=2)
-boolean -> bool; date -> dt.date; datetime -> dt.datetime; month -> Month
+boolean -> bool; date -> dt.date; datetime -> dt.datetime
+month -> Month, which already checks by itself that the text is a month such as "2026-03"
 enum -> Literal[...] with exactly the listed values; reference -> int
 "at least" is Field(ge=...) and "at most" is Field(le=...).
 Optional fields are `<type> | None` with None as default. Required fields have no default."""

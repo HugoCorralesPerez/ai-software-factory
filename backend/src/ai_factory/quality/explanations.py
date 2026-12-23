@@ -25,6 +25,9 @@ _REMEDIES = {
         "That is a piece of a query that was not executed. Read the values from the result of "
         "db.execute(...)."
     ),
+    r"Input should be '\d{4}-\d\d'": (
+        "Every month is valid, not only those of a list: its type is Month, from app.core.types."
+    ),
     r"cartesian product": (
         "Every table of a query needs a condition that connects it with another one, in .join() "
         "or in .where()."

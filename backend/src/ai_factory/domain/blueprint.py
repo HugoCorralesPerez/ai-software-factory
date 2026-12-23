@@ -783,6 +783,7 @@ def build_reports(draft: ReportsDraft, entities: list[Entity], review: Review) -
         )
         for duplicated in _duplicates(f.name for f in report.fields):
             review.issues.append(f"Report '{name}' defines '{duplicated}' more than once.")
+        _check_nobody_types_an_id(report, entities, review)
         _check_figures_per_item(report, entities, review)
         _check_every_figure_has_a_value(report, review)
         reports.append(report)
@@ -816,6 +817,20 @@ def _check_every_figure_has_a_value(report: Report, review: Review) -> None:
             f"Report '{report.name}' says that a figure can be null, but every figure always has a "
             "value. Say that it is 0, or that the item is left out of the list."
         )
+
+
+def _check_nobody_types_an_id(report: Report, entities: list[Entity], review: Review) -> None:
+    """The parameters of a report are typed by a person, who does not know the ids of records."""
+    for entity in entities:
+        names = {entity.id_param, entity.singular, f"{entity.singular}_name"}
+        for param in report.params:
+            if param.name in names:
+                one = entity.label.lower()
+                review.issues.append(
+                    f"Report '{report.name}' asks for one {one} in '{param.name}'. Remove this "
+                    f"parameter: people want to compare. Answer with a field of type list that "
+                    f"has one item for each {one}, with its name and its figures."
+                )
 
 
 def _check_figures_per_item(report: Report, entities: list[Entity], review: Review) -> None:
@@ -900,8 +915,27 @@ def build_pages(
     if pages and not any(p.route == "/" for p in pages):
         review.notes.append(f"{pages[0].name} is served at '/': the application needs a home page.")
         pages[0].route = "/"
+    pages = _without_repeated_pages(pages, review)
     _check_page_coverage(pages, entities, reports, review)
     return pages
+
+
+def _without_repeated_pages(pages: list[Page], review: Review) -> list[Page]:
+    """Two pages with the same figures shown in the same way are one page with two names."""
+
+    def shown(page: Page) -> set[tuple[WidgetKind, str]]:
+        return {(widget.kind, widget.source) for widget in page.widgets}
+
+    kept = pages
+    for page in reversed(pages):
+        if page.route == "/" or page.managed_resource or not page.widgets:
+            continue
+        others = [other for other in kept if other is not page]
+        same = next((other for other in others if shown(page) <= shown(other)), None)
+        if same is not None:
+            review.notes.append(f"{page.name} removed: {same.name} already shows all of it.")
+            kept = others
+    return kept
 
 
 def normalise_currency(raw: str | None, review: Review) -> str | None:

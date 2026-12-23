@@ -289,12 +289,41 @@ def test_figures_for_each_item_need_a_list() -> None:
     build_reports(ReportsDraft(reports=[report]), entities, review)
     assert "Put total, category_name in the item_fields" in review.issues[0]
 
+
+def test_nobody_has_to_know_the_id_of_a_record() -> None:
+    """Seen in a real design: a page where people had to type the number of a category."""
+    entities, _ = review_entities(entity("Category", field("name")))
+    report = summary_report("Budget status")
     report.params.append(
         ReportParamDraft(name="category_id", type="integer", required=True, description="Which one")
     )
     review = Review()
     build_reports(ReportsDraft(reports=[report]), entities, review)
-    assert review.ok
+    assert len(review.issues) == 1
+    assert "asks for one category in 'category_id'. Remove this parameter" in review.issues[0]
+
+
+def test_a_page_that_repeats_another_is_left_out() -> None:
+    """Seen in a real design: "Dashboard" and "Summary" with the same three figures."""
+    entities, _ = review_entities(entity("Expense", field("note")))
+    review = Review()
+    reports = build_reports(ReportsDraft(reports=[summary_report()]), entities, review)
+    figure, chart = widget("stat", "monthly_summary"), widget("bar_chart", "monthly_summary")
+    pages = build_pages(
+        interface(
+            page("Dashboard", "/", figure),
+            page("Summary", "/summary", figure),
+            page("Charts", "/charts", figure, chart),
+            page("List", "/list", widget("table", "Expense")),
+            page("Expenses", "/expenses", widget("form", "Expense"), widget("table", "Expense")),
+        ),
+        entities,
+        reports,
+        review,
+    )
+    assert review.ok, review.issues
+    assert [page.name for page in pages] == ["Dashboard", "Charts", "Expenses"]
+    assert "List removed: Expenses already shows all of it." in review.notes
 
 
 def test_a_figure_cannot_be_null() -> None:

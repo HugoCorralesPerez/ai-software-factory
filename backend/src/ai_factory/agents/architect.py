@@ -58,7 +58,8 @@ Design the reports: figures the application calculates from the stored records.
 item_fields) for tables and charts.
 - Put together in one report the figures that are shown together and depend on the same \
 parameters. Do not define reports that only list records: that already exists.
-- "params" are chosen by the user, such as the month.
+- "params" are what the user chooses to see the figures: the month, the first and the last day, or \
+a number of days.
 - The description is the specification for the developer: say exactly which records count, naming \
 the stored fields and their values, how each figure is calculated, in which order lists come, and \
 what is returned when there is no data.

@@ -8,7 +8,7 @@ import html
 import json
 import re
 
-from ai_factory.domain.blueprint import Blueprint, WidgetKind
+from ai_factory.domain.blueprint import Blueprint, FieldType, WidgetKind
 from ai_factory.generator.units import FileUnit, UnitKind
 from ai_factory.quality.contracts import probe_request
 from ai_factory.sandbox.base import Execution
@@ -104,6 +104,20 @@ def check_file(tools: ProjectTools, blueprint: Blueprint, unit: FileUnit) -> lis
     return [
         *_check_tsx(tools, unit),
         *design_problems(blueprint, unit, code),
+        *_days_as_months(blueprint, code),
+    ]
+
+
+def _days_as_months(blueprint: Blueprint, code: str) -> list[str]:
+    """Both are text for the compiler, and on the screen it would say 'Invalid Date'."""
+    fields = [field for entity in blueprint.entities for field in entity.fields]
+    days = {field.name for field in fields if field.type in {FieldType.DATE, FieldType.DATETIME}}
+    days -= {field.name for field in fields if field.type is FieldType.MONTH}
+    return [
+        f"Line {number}: '{name}' is a day. Show it with formatDate; formatMonth is for months."
+        for number, line in enumerate(code.splitlines(), start=1)
+        for name in re.findall(r"\bformatMonth\([\w.?!]*\.(\w+)[?!]*\)", line)
+        if name in days
     ]
 
 

@@ -68,6 +68,13 @@ def test_the_reference_application_passes_every_journey(reference_tools: Project
             "Overview: opens from the menu before there is any data",
             "example.com",
         ),
+        (
+            OVERVIEW,
+            "label: item.author,",
+            'label: `${item.author} ${new Date("soon").toLocaleDateString()}`,',
+            "Overview: shows the stored data",
+            "The page shows 'Invalid Date'",
+        ),
     ],
 )
 def test_a_defect_that_only_a_browser_notices(

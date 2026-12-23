@@ -22,7 +22,7 @@ def edit(files: ProjectFiles, path: str, old: str, new: str) -> None:
 def test_the_reference_application_passes_every_suite(reference_tools: ProjectTools) -> None:
     results = {
         suite.name: suite
-        for suite in run_code_suites(reference_tools, ProjectFiles(reference_tools.root))
+        for suite in run_code_suites(reference_tools, ProjectFiles(reference_tools.root), BLUEPRINT)
     }
     acceptance = results.pop(SuiteName.ACCEPTANCE)
     assert acceptance.status is SuiteStatus.NOT_RUN
@@ -87,6 +87,7 @@ def test_an_error_inside_a_file_accuses_only_that_file(reference_tools: ProjectT
         (OVERVIEW, 'label="Spent this month"', 'label="Spending"'),
         (PAGE, "label={book.title}", "label={book.name}"),
         (FORM, 'label="Price"', 'label="Cost"'),
+        (PAGE, "<FilterBar>", '<StatCard label="Books" value="3" />\n      <FilterBar>'),
     ],
 )
 def test_frontend_defects_are_caught_and_located(
@@ -94,7 +95,7 @@ def test_frontend_defects_are_caught_and_located(
 ) -> None:
     files = ProjectFiles(reference_tools.root)
     edit(files, path, old, new)
-    results = run_frontend(reference_tools, files)
+    results = run_frontend(reference_tools, files, BLUEPRINT)
     failures = analyse(BLUEPRINT, files, Report(tuple(results)).failures)
     assert failures, "the defect went unnoticed"
     assert all(path in failure.suspects for failure in failures)

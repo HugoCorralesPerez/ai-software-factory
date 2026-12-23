@@ -14,7 +14,7 @@ from ai_factory.domain.blueprint import Blueprint
 from ai_factory.domain.states import RunState, TaskStatus
 from ai_factory.domain.technologies import STACK
 from ai_factory.orchestrator.context import RunContext, Step
-from ai_factory.orchestrator.verification import run_after_a_pause
+from ai_factory.orchestrator.verification import correction, run_after_a_pause
 from ai_factory.persistence.models import Application, Run
 from ai_factory.quality.acceptance import CriterionResult, verify_criteria
 from ai_factory.quality.e2e import pictures_dir
@@ -28,9 +28,11 @@ _RELEASER = AgentRole.RELEASE_MANAGER
 def document(ctx: RunContext) -> Step:
     project, journal = ctx.project, ctx.journal
     task_id = project.task_id("DOC-1")
+    report = ctx.report or run_after_a_pause(ctx)
+    if step := correction(ctx, report):
+        return step
     if task_id:
         journal.set_task_status(task_id, TaskStatus.RUNNING)
-    report = ctx.report or run_after_a_pause(ctx)
     criteria = _criteria(ctx, report)
     guide = write_guide(ctx.bench, project.blueprint, project.requirements, task_id=task_id)
     pictures = _add_pictures(ctx, project.blueprint)

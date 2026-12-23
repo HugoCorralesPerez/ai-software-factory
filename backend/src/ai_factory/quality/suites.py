@@ -12,6 +12,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+from ai_factory.domain.blueprint import Blueprint
+from ai_factory.generator.units import all_units
+from ai_factory.quality.inspection import design_problems
 from ai_factory.quality.results import Case, CaseStatus, SuiteName, SuiteResult
 from ai_factory.sandbox.base import Execution
 from ai_factory.workspace.files import ProjectFiles
@@ -31,23 +34,30 @@ _SOURCE_STEP = re.compile(r"\b(frontend/src/[\w./-]+\.tsx?):(\d+)")
 _UNLOADABLE = "The tests of this file can be loaded"
 
 
-def run_backend(tools: ProjectTools, files: ProjectFiles) -> list[SuiteResult]:
+def run_backend(
+    tools: ProjectTools, files: ProjectFiles, _blueprint: Blueprint
+) -> list[SuiteResult]:
     """Static checks, then every pytest test in one go, split in contract and acceptance tests."""
     return [run_backend_static(tools), *run_pytest(tools, files)]
 
 
-def run_frontend(tools: ProjectTools, files: ProjectFiles) -> list[SuiteResult]:
-    return [run_frontend_static(tools), run_vitest(tools, files), run_build(tools)]
+def run_frontend(
+    tools: ProjectTools, files: ProjectFiles, blueprint: Blueprint
+) -> list[SuiteResult]:
+    static = run_frontend_static(tools, files, blueprint)
+    return [static, run_vitest(tools, files), run_build(tools)]
 
 
-def run_code_suites(tools: ProjectTools, files: ProjectFiles) -> list[SuiteResult]:
+def run_code_suites(
+    tools: ProjectTools, files: ProjectFiles, blueprint: Blueprint
+) -> list[SuiteResult]:
     """Everything that does not need the application to be running. Both halves run at once."""
-    halves: list[Callable[[ProjectTools, ProjectFiles], list[SuiteResult]]] = [
+    halves: list[Callable[[ProjectTools, ProjectFiles, Blueprint], list[SuiteResult]]] = [
         run_backend,
         run_frontend,
     ]
     with ThreadPoolExecutor(max_workers=2) as pool:
-        results = [pool.submit(half, tools, files) for half in halves]
+        results = [pool.submit(half, tools, files, blueprint) for half in halves]
         return [suite for result in results for suite in result.result()]
 
 
@@ -188,7 +198,9 @@ def _missing_python_tests(files: ProjectFiles, cases: list[Case]) -> list[str]:
 # Frontend -----------------------------------------------------------------------------------------
 
 
-def run_frontend_static(tools: ProjectTools) -> SuiteResult:
+def run_frontend_static(
+    tools: ProjectTools, files: ProjectFiles, blueprint: Blueprint
+) -> SuiteResult:
     name = SuiteName.FRONTEND_STATIC
     types = tools.node("Check the types of the frontend", "tsc", ["--noEmit", "--pretty", "false"])
     lint = tools.node("Lint the frontend", "oxlint", ["--deny-warnings", "--format", "json", "src"])
@@ -216,8 +228,21 @@ def run_frontend_static(tools: ProjectTools) -> SuiteResult:
         *_static_cases(name, "Types", wrong_types),
         *_static_cases(name, "Lint", smells),
         *_style_case(name, unformatted),
+        *_static_cases(name, "Design", _design_differences(files, blueprint)),
     ]
     return SuiteResult.from_cases(name, cases, duration_ms=duration)
+
+
+def _design_differences(
+    files: ProjectFiles, blueprint: Blueprint
+) -> dict[str, list[tuple[int, str]]]:
+    """Forms and pages that do not show what was designed, or show something else."""
+    found = {
+        unit.path: [(1, text) for text in design_problems(blueprint, unit, files.read(unit.path))]
+        for unit in all_units(blueprint)
+        if files.exists(unit.path)
+    }
+    return {path: problems for path, problems in found.items() if problems}
 
 
 def _type_errors(execution: Execution) -> dict[str, list[tuple[int, str]]]:

@@ -5,6 +5,7 @@ from collections import Counter
 from ai_factory.agents import qa_engineer
 from ai_factory.agents.code_reviewer import review_code
 from ai_factory.agents.developers import Repair, author_of, repair_file
+from ai_factory.agents.opinions import find_line
 from ai_factory.agents.profiles import AgentRole
 from ai_factory.agents.security_auditor import audit_security
 from ai_factory.documents import evidence
@@ -41,12 +42,22 @@ def test(ctx: RunContext) -> Step:
     report = run_every_suite(ctx, trigger="regression" if ctx.journal.run().iteration else "first")
     if report.ok:
         return Step(RunState.AUDITING, f"All {len(report.cases)} checks and tests pass")
-    problems = _describe(report)
-    if _may_correct(ctx) and can_repair(
-        ctx.bench, ctx.project, report, attempts_allowed=ctx.options.limits.attempts_per_failure
-    ):
-        return Step(RunState.FIXING, f"{problems}. Looking for the cause")
-    return Step(RunState.AUDITING, f"{problems}, and no correction is left to try")
+    return correction(ctx, report) or Step(
+        RunState.AUDITING, f"{_describe(report)}, and no correction is left to try"
+    )
+
+
+def correction(ctx: RunContext, report: Report) -> Step | None:
+    """The next step, if something fails and there is still something to try.
+
+    Later phases ask too: after a pause, a newer platform may see what the previous one did not.
+    """
+    if report.ok or not _may_correct(ctx):
+        return None
+    allowed = ctx.options.limits.attempts_per_failure
+    if not can_repair(ctx.bench, ctx.project, report, attempts_allowed=allowed):
+        return None
+    return Step(RunState.FIXING, f"{_describe(report)}. Looking for the cause")
 
 
 def _describe(report: Report) -> str:
@@ -300,6 +311,14 @@ def fix(ctx: RunContext) -> Step:
     return Step(RunState.TESTING, message)
 
 
+def _is_outdated(ctx: RunContext, finding: Finding) -> bool:
+    """Whether a correction removed the line that a remark of the model was about."""
+    files, quote = ctx.bench.files, finding.evidence or ""
+    if finding.source != OPINION:
+        return False
+    return not files.exists(finding.path) or find_line(files.read(finding.path), quote) is None
+
+
 def _repairable_findings(ctx: RunContext) -> list[Finding]:
     """Serious facts found by the audit in files that an agent can still correct."""
     attempts = Counter(attempt.signature for attempt in ctx.journal.fix_attempts())
@@ -374,6 +393,8 @@ def audit(ctx: RunContext) -> Step:
     """Tools look at everything every time; the model reads the code once."""
     project, journal = ctx.project, ctx.journal
     report = ctx.report or run_after_a_pause(ctx)
+    if step := correction(ctx, report):
+        return step
     first = journal.artifact("audit") is None
     keep = () if first else (OPINION,)
     build = report.suite(SuiteName.BUILD)
@@ -414,6 +435,7 @@ def audit(ctx: RunContext) -> Step:
         if task_id:
             summary = f"{len(result.checks)} checks, {plural(len(result.findings), 'finding')}"
             journal.set_task_status(task_id, TaskStatus.COMPLETED, summary=summary)
+    journal.close_findings(lambda finding: _is_outdated(ctx, finding))
     findings = journal.open_findings()
     earlier = journal.artifact("audit")
     data = as_data(Audit(checks))

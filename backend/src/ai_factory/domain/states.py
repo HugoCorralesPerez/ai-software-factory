@@ -97,7 +97,7 @@ _FORWARD: dict[RunState, frozenset[RunState]] = {
     RunState.TESTING: frozenset({RunState.FIXING, RunState.AUDITING}),
     RunState.FIXING: frozenset({RunState.TESTING}),
     RunState.AUDITING: frozenset({RunState.FIXING, RunState.DOCUMENTING}),
-    RunState.DOCUMENTING: frozenset({RunState.RELEASING}),
+    RunState.DOCUMENTING: frozenset({RunState.FIXING, RunState.RELEASING}),
     RunState.RELEASING: frozenset({RunState.COMPLETED}),
     RunState.COMPLETED: frozenset(),
     RunState.FAILED: frozenset(),

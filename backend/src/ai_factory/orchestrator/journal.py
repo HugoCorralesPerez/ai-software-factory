@@ -428,6 +428,13 @@ class RunJournal:
             for finding in known.values():
                 finding.status = "fixed"
 
+    def close_findings(self, is_gone: Callable[[Finding], bool]) -> None:
+        with self._database.write() as session:
+            query = select(Finding).where(Finding.run_id == self.run_id, Finding.status == "open")
+            for finding in session.scalars(query):
+                if is_gone(finding):
+                    finding.status = "fixed"
+
     def open_findings(self) -> list[Finding]:
         with self._database.read() as session:
             return list(

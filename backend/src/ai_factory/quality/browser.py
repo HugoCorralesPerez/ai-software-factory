@@ -35,6 +35,9 @@ _QUIET_BREATHS = 3
 # A failed request is judged by what the page tells the user, not by this line in the console.
 _EXPECTED_NOISE = "Failed to load resource"
 
+# What JavaScript writes when the data was not what the code expected.
+_NONSENSE = re.compile(r"\bInvalid Date\b|\bNaN\b|\bundefined\b|\[object Object\]")
+
 
 class BrowserMissingError(FactoryError):
     """There is no browser to run these tests with."""
@@ -236,6 +239,9 @@ class Visitor:
     def expect_no_problems(self) -> None:
         if self.problems:
             raise AssertionError("; ".join(dict.fromkeys(self.problems)))
+        nonsense = _NONSENSE.search(self.visible_text())
+        if nonsense:
+            raise AssertionError(f"The page shows '{nonsense.group()}' where a value should be")
 
     def picture(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)

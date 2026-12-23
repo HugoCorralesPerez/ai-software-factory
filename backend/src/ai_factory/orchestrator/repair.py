@@ -243,7 +243,7 @@ def _run_again(
     """
     tools = bench.tools.for_task(project.owner_id(path))
     half = run_backend if path.startswith("backend/") else run_frontend
-    newer = report.updated(half(tools, bench.files))
+    newer = report.updated(half(tools, bench.files, project.blueprint))
     if any(failure.case.suite in _WHOLE_APPLICATION for failure in targets):
         build = newer.suite(SuiteName.BUILD)
         newer = newer.updated(run_application(tools, project.blueprint, build))

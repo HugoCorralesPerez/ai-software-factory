@@ -34,12 +34,15 @@ The first real run was a trial. The model analysed the text, designed the applic
 suites found 32 failures, and the correction loop solved the first ones. It was cancelled on purpose:
 every weakness that it showed (seven of the platform, one of the design) is corrected in the code.
 
-The run that will be published is the second one, from the beginning, started on 2026-12-23 at 17:17:
-`run_01mahv3hr49fnxgv0a`. Its results will be written in the README, whatever they are.
+The second run failed in the analysis: the model wrote one requirement twice in its four attempts, and
+the platform sent the whole document back each time. Now it leaves the repetition out by itself.
+
+The run that will be published is the third one, from the beginning, started on 2026-12-23 at 19:45:
+`run_01maj3c74gep4w5jzb`. Its results will be written in the README, whatever they are.
 
 ## Next steps, in order
 
-1. Let the second run end. If it fails, correct the platform and resume it.
+1. Let the third run end. If it fails, correct the platform and resume it.
 2. Unpack its package outside the factory and start it following its own README.
 3. Take the screenshots with `scripts/take-screenshots.py` (never executed yet), and write the results
    in `README.md` and `docs/DEMO.md`.

@@ -47,3 +47,14 @@ def test_a_parameter_that_is_also_a_filter_is_not_asked_twice(tmp_path: Path) ->
     brief = page_brief(Blueprint.model_validate(data), "Books", tmp_path)
     assert "month: it is filters.month, so it has no control of its own" in brief
     assert "in the actions of PageHeader. It starts" not in brief
+
+
+def test_a_chart_says_where_its_points_are(tmp_path: Path) -> None:
+    data = BLUEPRINT.model_dump(exclude_computed_fields=True)
+    overview = next(page for page in data["pages"] if page["name"] == "Overview")
+    chart = {"kind": "bar_chart", "title": "Books and value", "description": "Both figures."}
+    overview["widgets"].append({**chart, "source": "collection_value"})
+    brief = page_brief(Blueprint.model_validate(data), "Overview", tmp_path)
+    assert "in the selected month. One for each item of data.by_author" in brief
+    assert "Both figures. The answer has no list" in brief
+    assert '{ label: "Total value", value: data.total_value }' in brief

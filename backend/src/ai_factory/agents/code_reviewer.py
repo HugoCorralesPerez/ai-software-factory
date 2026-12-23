@@ -2,7 +2,7 @@
 
 import json
 
-from ai_factory.agents.opinions import ask_opinion, opinions
+from ai_factory.agents.opinions import Reading, read_code, summary_of
 from ai_factory.agents.profiles import AgentRole
 from ai_factory.agents.workbench import Workbench, question
 from ai_factory.domain.blueprint import Blueprint
@@ -45,19 +45,20 @@ def review_code(
     if not read:
         return audit
     groups = [task for task in plan.tasks if task.kind.is_development]
-    skipped = []
+    readings, skipped = [], []
     for task in groups:
-        findings = _read(bench, requirements, task, task_id)
-        if findings is None:
+        reading = _read(bench, requirements, task, task_id)
+        if reading is None:
             skipped.append(task.key)
         else:
-            audit = audit.joined(Audit(findings=findings))
-    reviewed = len(groups) - len(skipped)
-    detail = f"{reviewed} of {len(groups)} tasks were read by the model"
+            readings.append(reading)
+    detail = f"{len(readings)} of {len(groups)} tasks were read by the model"
     if skipped:
         detail += f"; not reviewed: {', '.join(skipped)}"
+    detail += summary_of(readings)
     status = CheckStatus.NOT_RUN if skipped else CheckStatus.PASSED
-    return audit.joined(Audit([Check("Review of the logic by a model", status, detail)]))
+    findings = [finding for reading in readings for finding in reading.findings]
+    return audit.joined(Audit([Check("Review of the logic by a model", status, detail)], findings))
 
 
 def _measure(bench: Workbench, blueprint: Blueprint, task_id: str | None) -> Audit:
@@ -125,7 +126,7 @@ _FOCUS = {
 
 def _read(
     bench: Workbench, requirements: RequirementsSpec, task: PlannedTask, task_id: str | None
-) -> list[Finding] | None:
+) -> Reading | None:
     sources = {path: bench.files.read(path) for path in task.files if bench.files.exists(path)}
     criteria = [requirements.criterion(identifier) for identifier in task.criteria]
     expected = "\n".join(f"- {criterion.sentence}" for criterion in criteria if criterion)
@@ -144,7 +145,7 @@ def _read(
     )
     asked = question(ROLE, f"Review of {task.key}", prompt, task_id=task_id)
     try:
-        draft = ask_opinion(bench.gateway, asked, sources)
+        return read_code(bench.gateway, asked, sources)
     except AgentOutputError as error:
         bench.journal.event(
             "audit",
@@ -154,4 +155,3 @@ def _read(
             task_id=task_id,
         )
         return None
-    return opinions(ROLE, "logic", draft, sources)

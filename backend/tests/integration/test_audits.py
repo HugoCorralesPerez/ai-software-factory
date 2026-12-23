@@ -56,14 +56,16 @@ def test_opinions_need_a_real_quote_and_never_block(
 
     source = ProjectFiles(reference_tools.root).read("backend/app/models/authors.py")
     line = next(text for text in source.splitlines() if "name:" in text)
-    answers = [opinion("name = Column(String)"), opinion(line)]
+    answers = [opinion(f"`{line}`\n`and more`"), opinion("name = Column(String)")]
     provider = ScriptedProvider(lambda _: answers.pop(0) if answers else '{"findings": []}')
     bench = make_bench(database, provider, reference_tools.root, tools=reference_tools)
     review = code_reviewer.review_code(
         bench, BLUEPRINT, REQUIREMENTS, planner.outline_plan(BLUEPRINT)
     )
-    finding = review.findings[0]
-    assert "evidence is not in" in provider.requests[1].messages[-1].content
+    [finding] = review.findings
+    [check] = [check for check in review.checks if "by a model" in check.name]
+    assert check.status is CheckStatus.PASSED
+    assert "1 remark left out for quoting code that does not exist" in check.detail
     assert finding.source == "model"
     assert finding.line == source.splitlines().index(line) + 1
     assert not is_blocking(finding)

@@ -192,8 +192,9 @@ Three things that this table does not say:
 - **A person still finds things.** Looking at the pictures showed a chart that said "Invalid Date" and
   that 191 tests had accepted. Now there is a check for that, and the correction loop solved it. One
   defect is still there: the report of spending counts one expense in the categories that have none.
-- **The model that reviews exaggerates.** Of the eight problems that it called serious, two were real
-  and got corrected. The other six were wrong: they were checked by hand, one by one.
+- **The model that reviews exaggerates.** Of the eight problems that it called serious, two were about
+  parts of a page that nobody had designed, and the corrections removed them. The other six were
+  wrong: they were checked by hand, one by one.
 
 [How to repeat it, and the whole story](docs/DEMO.md).
 

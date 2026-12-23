@@ -100,12 +100,23 @@ def test_locked_files_cannot_change_and_tampering_is_noticed(files: ProjectFiles
     assert files.tampered() == [path]
 
 
-def test_dependencies_and_data_are_not_project_files(files: ProjectFiles) -> None:
-    files.write("backend/app/main.py", "", author=PLATFORM)
-    for folder in ("backend/data", "frontend/node_modules", "backend/__pycache__", ".sandbox"):
-        (files.root / folder).mkdir(parents=True)
-        (files.root / folder / "file").write_text("x")
-    assert files.paths() == ["backend/app/main.py"]
+def test_dependencies_data_and_secrets_are_not_project_files(files: ProjectFiles) -> None:
+    kept = [".env.example", "backend/app/main.py"]
+    local = [
+        ".DS_Store",
+        ".env",
+        ".env.local",
+        "backend/app.db",
+        "backend/app.sqlite3",
+        "backend/app.db-journal",
+        "backend/data/app.db",
+        "frontend/node_modules/react/index.js",
+    ]
+    for path in kept + local:
+        target = files.root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("x")
+    assert files.paths() == kept
 
 
 def test_missing_and_oversized_files(files: ProjectFiles) -> None:

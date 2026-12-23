@@ -6,6 +6,7 @@ write it, and it is not locked. Prompts ask agents to behave; this module does n
 
 import difflib
 import hashlib
+import re
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -20,6 +21,8 @@ _MAX_DIFF_LINES = 2000
 IGNORED_DIRECTORIES = frozenset(
     {".cache", ".sandbox", ".venv", "__pycache__", "coverage", "data", "dist", "node_modules"}
 )
+_LOCAL_FILE = re.compile(r"\.env(?!\.example$).*|.*\.(?:db|sqlite3?)(?:-\w+)?|\.DS_Store")
+"""Secrets, databases and droppings of the system: they are never shown, reviewed or delivered."""
 
 
 @dataclass(frozen=True)
@@ -60,7 +63,7 @@ class ProjectFiles:
         return target.read_text(encoding="utf-8", errors="replace")
 
     def paths(self) -> list[str]:
-        """Every file of the project, without dependencies, caches or local data."""
+        """Every file of the project, without dependencies, caches, local data or secrets."""
         found: list[str] = []
         for directory, names, files in self.root.walk():
             names[:] = sorted(
@@ -71,7 +74,7 @@ class ProjectFiles:
             found.extend(
                 (directory / name).relative_to(self.root).as_posix()
                 for name in sorted(files)
-                if not (directory / name).is_symlink()
+                if not (directory / name).is_symlink() and not _LOCAL_FILE.fullmatch(name)
             )
         return sorted(found)
 

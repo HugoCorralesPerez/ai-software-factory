@@ -63,3 +63,14 @@ Updated on 2026-12-23. Version 0.1.0.
    whatever it is.
 2. Try specifications that are different from the finance manager.
 3. Check the numbers of each report against records that leave some group empty.
+
+## Data for GitHub
+
+Nothing has been published. When it is, these are the name, the description and the topics:
+
+- **Name:** `ai-software-factory`
+- **Description:** An autonomous AI-powered software engineering platform that transforms natural
+  language specifications into tested, documented and executable applications.
+- **Topics:** `artificial-intelligence`, `multi-agent-systems`, `autonomous-agents`,
+  `software-engineering`, `python`, `fastapi`, `react`, `typescript`, `code-generation`,
+  `developer-tools`, `automation`, `software-testing`

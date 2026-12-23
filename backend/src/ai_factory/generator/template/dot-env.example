@@ -1,0 +1,7 @@
+# Every variable is optional; these are the defaults.
+
+# Database. SQLite needs no server.
+# DATABASE_URL=sqlite:///backend/data/app.db
+
+# Compiled frontend served by the backend.
+# STATIC_DIR=frontend/dist

@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+.venv/
+
+# Build output and caches
+frontend/dist/
+.cache/
+coverage/
+.coverage
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Local data and settings
+backend/data/
+.env

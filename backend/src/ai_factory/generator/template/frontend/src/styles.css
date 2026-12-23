@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --accent-hue: __ACCENT_HUE__;
+}
+
+@theme inline {
+  --color-canvas: light-dark(oklch(0.975 0.004 var(--accent-hue)), oklch(0.17 0.012 var(--accent-hue)));
+  --color-surface: light-dark(oklch(1 0 0), oklch(0.215 0.014 var(--accent-hue)));
+  --color-sunken: light-dark(oklch(0.955 0.006 var(--accent-hue)), oklch(0.255 0.016 var(--accent-hue)));
+  --color-line: light-dark(oklch(0.9 0.008 var(--accent-hue)), oklch(0.32 0.018 var(--accent-hue)));
+  --color-ink: light-dark(oklch(0.24 0.02 var(--accent-hue)), oklch(0.95 0.006 var(--accent-hue)));
+  --color-muted: light-dark(oklch(0.5 0.02 var(--accent-hue)), oklch(0.72 0.018 var(--accent-hue)));
+  --color-accent: light-dark(oklch(0.5 0.13 var(--accent-hue)), oklch(0.74 0.12 var(--accent-hue)));
+  --color-accent-strong: light-dark(oklch(0.43 0.13 var(--accent-hue)), oklch(0.8 0.11 var(--accent-hue)));
+  --color-on-accent: light-dark(oklch(1 0 0), oklch(0.2 0.03 var(--accent-hue)));
+  --color-positive: light-dark(oklch(0.5 0.12 155), oklch(0.78 0.13 155));
+  --color-negative: light-dark(oklch(0.53 0.18 27), oklch(0.74 0.14 27));
+  --font-sans: "Avenir Next", "Segoe UI Variable", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

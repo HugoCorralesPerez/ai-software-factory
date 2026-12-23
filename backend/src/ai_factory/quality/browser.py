@@ -40,6 +40,12 @@ class BrowserMissingError(FactoryError):
     """There is no browser to run these tests with."""
 
 
+def browser_version() -> str:
+    """Version of the browser that will run the tests. Fails if there is none."""
+    with open_browser() as browser:
+        return browser.version
+
+
 @contextmanager
 def open_browser() -> Iterator[Browser]:
     with tempfile.TemporaryDirectory(prefix="browser-") as home, sync_playwright() as playwright:

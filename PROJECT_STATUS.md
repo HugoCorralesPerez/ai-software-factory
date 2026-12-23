@@ -38,7 +38,9 @@ The second run failed in the analysis: the model wrote one requirement twice in 
 the platform sent the whole document back each time. Now it leaves the repetition out by itself.
 
 The run that will be published is the third one, from the beginning, started on 2026-12-23 at 19:45:
-`run_01maj3c74gep4w5jzb`. Its results will be written in the README, whatever they are.
+`run_01maj3c74gep4w5jzb`. Its results will be written in the README, whatever they are. While it was
+designing, the architect proposed tables for a month, a summary and a chart; two new rules send
+that back, and the design was started again with them.
 
 ## Next steps, in order
 

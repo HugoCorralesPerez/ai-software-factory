@@ -72,6 +72,13 @@ def test_backend_defects_are_caught_and_located(
     assert all(failure.test_source in failure.explain() for failure in failures)
 
 
+def test_an_error_inside_a_file_accuses_only_that_file(reference_tools: ProjectTools) -> None:
+    files = ProjectFiles(reference_tools.root)
+    edit(files, MONTHLY, "month_range(month)", "month_range()")
+    failures = analyse(BLUEPRINT, files, Report(tuple(run_pytest(reference_tools, files))).failures)
+    assert {failure.suspects for failure in failures} == {(MONTHLY,)}
+
+
 @pytest.mark.parametrize(
     ("path", "old", "new"),
     [

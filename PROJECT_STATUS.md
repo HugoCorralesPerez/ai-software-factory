@@ -29,16 +29,17 @@ Updated on 2026-12-23. Version 0.1.0, **not tagged yet**: the acceptance criteri
 
 ## The demonstration
 
-The first real run of the platform analysed the text, designed the application and wrote most of the
-backend by itself. It cannot finish without being resumed: the report `balance` used up its attempts.
-Every weakness that it showed has been corrected in the platform, so **the run that will be published
-has to be a new one**, from the beginning.
+The first real run was a trial. The model analysed the text, designed the application and wrote it, the
+suites found 32 failures, and the correction loop solved the first ones. It was cancelled on purpose:
+every weakness that it showed (seven of the platform, one of the design) is corrected in the code.
+
+The run that will be published is the second one, from the beginning, started on 2026-12-23 at 17:17:
+`run_01mahv3hr49fnxgv0a`. Its results will be written in the README, whatever they are.
 
 ## Next steps, in order
 
-1. Let the first run end, resume it, and look at how the correction loop behaves with a real model.
-2. New run of the demonstration, from the beginning. Unpack its package outside the factory and start
-   it following its own README.
+1. Let the second run end. If it fails, correct the platform and resume it.
+2. Unpack its package outside the factory and start it following its own README.
 3. Take the screenshots with `scripts/take-screenshots.py` (never executed yet), and write the results
    in `README.md` and `docs/DEMO.md`.
 4. Give the changelog its version and date, and write the release notes.

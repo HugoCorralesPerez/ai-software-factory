@@ -1,0 +1,10 @@
+# Rules of the search for secrets that runs in the workflow: all the default ones, with one exception.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Made-up password of the test that proves that the audit finds passwords in the code"
+condition = "AND"
+paths = ['''^backend/tests/integration/test_audits\.py$''']
+regexes = ['''^abcdef123456$''']

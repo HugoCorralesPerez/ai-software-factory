@@ -81,6 +81,16 @@ def test_problems_are_sent_back_until_they_are_solved(
     assert [call.status for call in calls(database)] == ["rejected", "rejected", "ok"]
 
 
+def test_asking_the_same_again_is_not_repeating_the_answer(journal: RunJournal) -> None:
+    provider = ScriptedProvider([GOOD, GOOD])
+    model = gateway(journal, provider)
+    ask_structured(model, QUESTION, Colour)
+    ask_structured(model, QUESTION, Colour)
+    first, second = provider.requests
+    assert first.messages == second.messages
+    assert first.seed != second.seed
+
+
 def test_meaning_is_checked_too(journal: RunJournal) -> None:
     provider = ScriptedProvider([GOOD, '{"name": "blue", "warm": false}'])
     answer = ask_structured(

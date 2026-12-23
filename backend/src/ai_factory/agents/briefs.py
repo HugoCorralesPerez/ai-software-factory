@@ -199,7 +199,7 @@ def _report_brief(blueprint: Blueprint, files: ProjectFiles, report: Report) -> 
             + "\n```",
             _existing(files, [model_unit(entity) for entity in blueprint.creation_order]),
             f"Available:\n{conventions.BACKEND_CORE}",
-            "Without matching records the figures are zero and the lists are empty.",
+            f"Without matching records the figures are zero.\n{conventions.REPORT_QUERIES}",
         ]
     )
 

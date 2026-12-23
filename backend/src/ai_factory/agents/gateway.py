@@ -76,7 +76,7 @@ class ModelGateway:
 
     def ask(self, prompt: Prompt) -> tuple[Completion, ModelCall]:
         """Get an answer and its record. The caller stores the record once it has judged it."""
-        self._check_budget()
+        asked = self._check_budget()
         request = CompletionRequest(
             model=self._model,
             system=prompt.system,
@@ -87,7 +87,8 @@ class ModelGateway:
             max_output_tokens=prompt.max_output_tokens,
             context_window=self._options.context_window,
             reasoning=self._options.reasoning,
-            seed=prompt.attempt,
+            # Always a new one: when a task starts again, the same question needs another answer.
+            seed=asked + 1,
         )
         completion = self._complete(request, prompt)
         call = self._record(prompt, status="ok")
@@ -174,7 +175,8 @@ class ModelGateway:
             self._check_stop()
             time.sleep(_POLL_SECONDS)
 
-    def _check_budget(self) -> None:
+    def _check_budget(self) -> int:
+        """Stop if the run cannot afford another question. Return how many it has asked."""
         self._check_stop()
         calls, tokens = self._journal.model_usage()
         limits = self._options.limits
@@ -184,6 +186,7 @@ class ModelGateway:
             )
         if tokens >= limits.tokens:
             raise LimitExceededError("tokens", f"The run used all its {limits.tokens} tokens")
+        return calls
 
     def _record(self, prompt: Prompt, *, status: str) -> ModelCall:
         return ModelCall(

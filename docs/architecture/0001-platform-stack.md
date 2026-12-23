@@ -3,7 +3,7 @@
 ## What it had to solve
 
 A long-running, single-user tool that lives on a laptop: it coordinates processes and model calls
-for the better part of an hour, must survive being closed at any moment, and has to show live what
+for an hour or more, must survive being closed at any moment, and has to show live what
 is happening. The laptop also runs the language model, so the platform itself has to be light.
 
 ## Decision

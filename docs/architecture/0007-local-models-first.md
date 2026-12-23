@@ -43,6 +43,6 @@ than the machine allows will be slow, not better.
 
 ## What it costs
 
-- A run with a local model takes between half an hour and more than an hour on that laptop.
+- A run with a local model takes more than an hour on that laptop: the recorded one, an hour and a half.
 - The quality of what a model writes, above all in the pages, depends on the model. The platform
   can prove that something works; it cannot make it elegant.

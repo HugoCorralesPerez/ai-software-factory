@@ -75,8 +75,70 @@ make install && make build && make start
 
 ## A recorded run
 
-> **Pending.** The first complete run is not finished yet. Its results will be written here, whatever
-> they are.
+Run 4 of the project, `run_01maj61pjhpk34zsje`, on 2026-12-23. MacBook Air M5, 16 GB, `ornith-1.5:9b` in Ollama.
+The figures come from the database of the platform.
+
+| Phase | Work |
+|---|---|
+| Analysis | 4 min 57 s |
+| Design | 4 min 57 s |
+| Plan | 1 min 31 s |
+| Development | 20 min 44 s |
+| Tests, almost all of it writing the acceptance scenarios | 37 min 22 s |
+| Corrections | 10 min 38 s |
+| Audit | 8 min 22 s |
+| Documentation | 2 min 10 s |
+| Release | 1 s |
+| **Total** | **90 min 42 s** |
+
+From the first minute to the last there were two hours and three minutes, because the platform was
+closed several times in between.
+
+### Tests
+
+| Round | Passed | Failed | What happened |
+|---|---|---|---|
+| First | 190 | 2 | Variables that were never used, in tests that the platform itself had written. The platform was corrected |
+| Second | 191 | 0 | |
+| Third | 186 | 7 | The same code with two checks more: charts that were not in the design, and "Invalid Date" on the screen |
+| Fourth | 187 | 5 | After the first corrections. The charts are gone, the date is still wrong |
+| Fifth | 192 | 0 | After the last correction |
+
+### Corrections
+
+| File | Attempt | Result |
+|---|---|---|
+| `BudgetsPage.tsx` | 1 | Fixed |
+| `TransactionsPage.tsx` | 1 | Better, and kept: the charts disappeared, but the model used the function for months in a column of days |
+| `TransactionsPage.tsx` | 2 | The model returned the same file |
+| `TransactionsPage.tsx` | 3 | Fixed, when it was also told which line broke a rule |
+
+### What was not proved
+
+Four of the 42 criteria: the list when a category has no transactions, the filter by dates and category
+at once, and what two pages show when they open. The README of the application lists them. The two
+filters were tried by hand afterwards, on the delivered package, and they work.
+
+### How much help it had
+
+This run was also the test of the platform. It was corrected and restarted 14 times while the run was
+going on, most of them because the QA Engineer accepted weak proofs, and the run continued after each
+one. The generated code was never edited by hand. A whole run with the final version, from beginning
+to end and without touching anything, has not been made yet.
+
+The three runs before it did not finish. The first was cancelled on purpose during its corrections, the
+second failed because the analysis repeated a requirement four times, and the third was cancelled
+because its design asked people to type the number of a category. Each one left a rule behind.
+
+### Outside the factory
+
+The package was unpacked in another folder and used as its README says. `make install`, `make build`,
+`make start`, `make lint` and `make test` worked, with 102 tests of the backend and 46 of the
+interface. Then it was used by hand: totals at the limits of a month, deleting a category in use,
+wrong types, wrong months.
+
+That showed one defect that no test had noticed: in the report of spending, a category without expenses
+says that it has one, although its total is right. No page shows that number.
 
 ## What can change
 

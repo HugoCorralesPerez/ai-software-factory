@@ -30,7 +30,7 @@ The unit of work of a developer agent is one file with one purpose. Its order co
 of that file, what it can import, the rules that come from the requirements and one example of the
 same kind taken from a reference application that is part of the tests of the platform.
 
-For the finance demonstration this means 21 files written by the model, each one compiled and
+In the recorded demonstration this meant 20 files of code written by the model, each one compiled and
 compared with its contract before it is accepted.
 
 ## What it costs

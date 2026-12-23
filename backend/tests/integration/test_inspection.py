@@ -88,6 +88,7 @@ FRONTEND_DEFECTS = [
     ("pages/AuthorsPage.tsx", "const deleteAuthor", "const unused = 1;\n  const deleteAuthor", "unused"),
     ("pages/OverviewPage.tsx", 'import { useState } from "react";', "", "useState"),
     ("pages/OverviewPage.tsx", 'title="Spending by author"', 'title="Spending"', "a bar chart with that exact title"),
+    ("pages/BooksPage.tsx", "formatDate", "formatMonth", "'acquired_on' is a day"),
     ("pages/BooksPage.tsx", 'label="Status"', 'label="State"', 'No control has label="Status"'),
     ("pages/BooksPage.tsx", "<FilterBar>", '<StatCard label="Books" value="3" />\n      <FilterBar>', "The design of this page has no StatCard"),
     ("components/books/BookForm.tsx", 'label="Price"', 'label="Cost"', 'No control has label="Price"'),

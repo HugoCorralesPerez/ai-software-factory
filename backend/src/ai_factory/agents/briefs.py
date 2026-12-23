@@ -8,6 +8,7 @@ Small prompts are cheaper and, with small models, noticeably better.
 from collections.abc import Callable
 from functools import cache
 
+from ai_factory.agents.wording import shared_words
 from ai_factory.domain import naming
 from ai_factory.domain.blueprint import (
     Blueprint,
@@ -178,8 +179,8 @@ def _service_brief(
     parts.append(_order_rule(entity))
     parts.append(_existing(files, [model_unit(entity), schemas_unit(entity)]))
     parts.append(f"Available:\n{conventions.BACKEND_CORE}")
-    if requirements.edge_cases:
-        parts.append(_edge_cases(requirements))
+    if cases := _edge_cases(requirements, entity):
+        parts.append("Special cases of the product, in case they affect this module:\n" + cases)
     return "\n\n".join(parts)
 
 
@@ -261,9 +262,10 @@ def _order_rule(entity: Entity) -> str:
     return "Sort the list by id, newest first."
 
 
-def _edge_cases(requirements: RequirementsSpec) -> str:
+def _edge_cases(requirements: RequirementsSpec, entity: Entity) -> str:
+    """Those that talk about the entity. The rest would only be a distraction."""
     lines = [f"- {e.situation}: {e.expected_behavior}" for e in requirements.edge_cases]
-    return "Special cases of the product, in case they affect this module:\n" + "\n".join(lines)
+    return "\n".join(line for line in lines if shared_words(entity.label_plural, line))
 
 
 def _existing(files: ProjectFiles, units: list[FileUnit]) -> str:

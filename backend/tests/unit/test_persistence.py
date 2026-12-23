@@ -27,7 +27,7 @@ def test_identifiers_are_unique_and_sort_by_creation() -> None:
     threading.Event().wait(0.002)
     later = [new_id("run") for _ in range(500)]
     assert len(set(later)) == 500
-    assert all(first < identifier for identifier in later)
+    assert [first, *later] == sorted([first, *later]), "also those of the same millisecond"
 
 
 def test_datetimes_come_back_in_utc(database: Database) -> None:

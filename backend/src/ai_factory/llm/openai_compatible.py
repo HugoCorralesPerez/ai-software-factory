@@ -103,7 +103,7 @@ class OpenAICompatibleProvider:
             return ProviderStatus(
                 available=False, detail=f"{self._base_url} did not answer: {type(error).__name__}"
             )
-        return ProviderStatus(available=bool(models), detail=f"{len(models)} models", models=models)
+        return ProviderStatus.serving(models)
 
     @staticmethod
     def _payload(request: CompletionRequest) -> dict[str, Any]:

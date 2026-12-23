@@ -8,11 +8,10 @@ from fastapi.responses import FileResponse
 from sqlalchemy import select
 
 from ai_factory.api import queries, schemas
-from ai_factory.api.deps import PlatformDep, ReaderDep, ServiceDep
+from ai_factory.api.deps import PlatformDep, ReaderDep
 from ai_factory.domain.errors import NotFoundError
 from ai_factory.persistence.models import Application
 from ai_factory.platform import Platform
-from ai_factory.preferences import ProviderName
 from ai_factory.sandbox import select_sandbox
 from ai_factory.workspace.files import ProjectFiles
 
@@ -85,6 +84,3 @@ def _application(platform: Platform, row: Application) -> schemas.ApplicationOut
 
 def _files(platform: Platform, row: Application) -> ProjectFiles:
     return ProjectFiles(platform.settings.workspaces_dir / row.run_id / "project")
-
-
-__all__ = ["ProviderName", "ServiceDep", "router"]

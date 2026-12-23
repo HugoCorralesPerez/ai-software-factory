@@ -229,7 +229,8 @@ def describe_reports(reports: list[Report]) -> str:
 def example(part: str) -> str:
     """The reference application, in the shape of a draft."""
     path = TEMPLATE_DIR.parent / "reference" / "library" / "blueprint.json"
-    source = Blueprint.model_validate_json(path.read_text(encoding="utf-8")).model_dump(mode="json")
+    blueprint = Blueprint.model_validate_json(path.read_text(encoding="utf-8"))
+    source = blueprint.model_dump(mode="json", exclude_computed_fields=True)
     drafts: dict[str, type[Draft]] = {
         "data": DataModelDraft,
         "reports": ReportsDraft,

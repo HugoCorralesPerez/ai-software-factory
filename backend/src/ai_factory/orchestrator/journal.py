@@ -83,8 +83,7 @@ class RunJournal:
                 resumed = (resume_state or current).value
                 run.resume_state = None if target is RunState.COMPLETED else resumed
             level = {RunState.FAILED: "error", RunState.COMPLETED: "success"}.get(target, "info")
-            data = {"from": current.value, "to": target.value}
-            session.add(_event(self.run_id, "phase", message, level=level, data=data))
+            session.add(_change_of_phase(run, current, message, level=level))
         logger.info("%s: %s -> %s", self.run_id, current, target)
 
     def set_activity(self, activity: RunActivity, message: str | None = None) -> None:
@@ -460,14 +459,8 @@ class RunJournal:
             run.state, run.activity = target.value, RunActivity.QUEUED.value
             run.error = run.finished_at = run.resume_state = None
             run.grants += 1
-            session.add(
-                _event(
-                    self.run_id,
-                    "phase",
-                    f"Resumed by the user. Back to {target.value.replace('_', ' ')}",
-                    data={"from": current.value, "to": target.value},
-                )
-            )
+            message = f"Resumed by the user. Back to {target.value.replace('_', ' ')}"
+            session.add(_change_of_phase(run, current, message))
         lost = {TaskStatus.FAILED, TaskStatus.BLOCKED, TaskStatus.CANCELLED}
         reason = "the run was resumed"
         if target.follows(RunState.DEVELOPING):
@@ -534,6 +527,12 @@ def _get_run(session: Session, run_id: str) -> Run:
     if run is None:
         raise NotFoundError(f"Run {run_id} does not exist")
     return run
+
+
+def _change_of_phase(run: Run, left: RunState, message: str, *, level: str = "info") -> Event:
+    """It carries the time worked until now: the waits are not part of any phase."""
+    data = {"from": left.value, "to": run.state, "worked": run.active_seconds}
+    return _event(run.id, "phase", message, level=level, data=data)
 
 
 def _event(

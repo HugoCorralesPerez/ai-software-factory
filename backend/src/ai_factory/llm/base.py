@@ -57,6 +57,12 @@ class ProviderStatus:
     detail: str
     models: list[ModelInfo] = field(default_factory=list)
 
+    @classmethod
+    def serving(cls, models: list[ModelInfo]) -> "ProviderStatus":
+        """The provider answers. Without a single model it is of no use."""
+        amount = f"{len(models)} model{'' if len(models) == 1 else 's'}"
+        return cls(available=bool(models), detail=amount, models=models)
+
 
 class LLMProvider(Protocol):
     """What every model backend implements."""

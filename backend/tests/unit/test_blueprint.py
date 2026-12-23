@@ -17,6 +17,7 @@ from ai_factory.domain.blueprint import (
     PageDraft,
     ReportDraft,
     ReportFieldDraft,
+    ReportParamDraft,
     ReportsDraft,
     Review,
     WidgetDraft,
@@ -218,6 +219,41 @@ def test_charts_need_a_report_behind_them() -> None:
     review = Review()
     build_pages(interface(page("Home", "/", widget("bar_chart", "expenses"))), entities, [], review)
     assert any("must take its data from a report" in issue for issue in review.issues)
+
+
+def test_filters_of_a_report_are_not_needed() -> None:
+    entities, _ = review_entities(entity("Expense", field("note")))
+    review = Review()
+    reports = build_reports(ReportsDraft(reports=[summary_report()]), entities, review)
+    home = page(
+        "Home", "/", widget("filters", "monthly_summary"), widget("stat", "monthly_summary")
+    )
+    pages = build_pages(
+        interface(home, page("Expenses", "/expenses", widget("form", "Expense"))),
+        entities,
+        reports,
+        review,
+    )
+    assert review.ok, review.issues
+    assert [w.kind.value for w in pages[0].widgets] == ["stat"]
+
+
+def test_figures_for_each_item_need_a_list() -> None:
+    """Seen in a real design: the state of "each budget" as a single object."""
+    entities, _ = review_entities(entity("Category", field("name")))
+    report = summary_report("Budget status")
+    name = ReportFieldDraft(name="category_name", type="string", description="It", item_fields=[])
+    report.fields.append(name)
+    review = Review()
+    build_reports(ReportsDraft(reports=[report]), entities, review)
+    assert "Put total, category_name in the item_fields" in review.issues[0]
+
+    report.params.append(
+        ReportParamDraft(name="category_id", type="integer", required=True, description="Which one")
+    )
+    review = Review()
+    build_reports(ReportsDraft(reports=[report]), entities, review)
+    assert review.ok
 
 
 def test_the_filters_of_a_resource_always_have_a_place() -> None:

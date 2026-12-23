@@ -55,8 +55,10 @@ item_fields) for tables and charts.
 - Put together in one report the figures that are shown together and depend on the same \
 parameters. Do not define reports that only list records: that already exists.
 - "params" are chosen by the user, such as the month.
-- The description is the specification for the developer: say exactly which records count, how \
-each figure is calculated, in which order lists come, and what is returned when there is no data.
+- The description is the specification for the developer: say exactly which records count, naming \
+the stored fields and their values, how each figure is calculated, in which order lists come, and \
+what is returned when there is no data.
+- Figures for each category, product or person go in a list with one item for each of them.
 - A list that feeds a chart has one text field (the category or the month) and its numbers.
 - If the application needs no calculated figures, the list of reports is empty."""
 
@@ -75,7 +77,8 @@ entry in the menu: one or two words.
 - "currency" is the ISO code used for amounts of money, or null when there is no money. Use the \
 currency of the requirements, or "USD" if they do not mention any.
 - "overview" explains the application in two or three sentences. "decisions" are the choices of \
-this design that somebody could question, with their reason. "risks" are its weak points."""
+this design that somebody could question, with their reason. "risks" are its weak points. They \
+talk about the design as it is above: everything under "The application stores" is stored."""
 
 
 def design(

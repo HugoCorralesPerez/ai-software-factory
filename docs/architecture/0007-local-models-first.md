@@ -35,6 +35,11 @@ than the machine allows will be slow, not better.
 - When an answer is rejected, the model sees the exact problems and only its last attempt. Small
   models do worse when the conversation fills up with their own mistakes.
 - What has one right answer (a missing import, an unused variable) is corrected by code.
+- What is valid in an answer is kept. The proofs of the acceptance criteria are asked for again one
+  by one, not all together.
+- Fields are written in the order in which one decides them. The grammar of Ollama sorts them by
+  name, and a model that has to give the expected result before the operation guesses it. The adapter
+  adds a letter to each name on the way out and removes it on the way back.
 
 ## What it costs
 

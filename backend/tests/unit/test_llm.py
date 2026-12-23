@@ -2,6 +2,7 @@
 
 import socket
 from collections.abc import Iterator
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -80,7 +81,7 @@ def test_ollama_streams_an_answer(server: ModelServer) -> None:
     server.will_answer(
         lines(
             {"message": {"content": "", "thinking": "Let me see"}},
-            {"message": {"content": '{"title": '}},
+            {"message": {"content": '{"a__title": '}},
             {"message": {"content": '"Lunch"}'}},
             {"message": {"content": ""}, **OLLAMA_END},
         )
@@ -100,13 +101,35 @@ def test_ollama_streams_an_answer(server: ModelServer) -> None:
     assert (sent.method, sent.path) == ("POST", "/api/chat")
     assert [m["role"] for m in sent.body["messages"]] == ["system", "user", "assistant", "user"]
     assert sent.body["think"] is False
-    assert sent.body["format"] == portable_schema(Answer.model_json_schema())
     assert sent.body["options"] == {
         "temperature": 0.3,
         "num_ctx": 8192,
         "num_predict": 500,
         "seed": 7,
     }
+
+
+def test_ollama_keeps_the_order_of_the_fields(server: ModelServer) -> None:
+    """Its grammar sorts them, and a result cannot be written before the reasons for it."""
+
+    class Sorted(BaseModel):
+        amount: float
+        title: str
+
+    class Step(BaseModel):
+        operation: str
+        values: list[Sorted]
+        expected: int
+
+    said = '{"a__operation": "a__b", "b__values": [{"amount": 1, "title": "x"}], "c__expected": 1}'
+    server.will_answer(lines({"message": {"content": said}, **OLLAMA_END}))
+    request = replace(REQUEST, schema=Step.model_json_schema())
+    answer = Step.model_validate_json(ask(OllamaProvider(server.url), request).text)
+    assert (answer.operation, answer.expected) == ("a__b", 1)
+    wire = server.received[0].body["format"]
+    assert list(wire["properties"]) == ["a__operation", "b__values", "c__expected"]
+    assert wire["required"] == ["a__operation", "b__values", "c__expected"]
+    assert list(wire["$defs"]["Sorted"]["properties"]) == ["amount", "title"]
 
 
 def test_an_answer_that_was_cut_says_so(server: ModelServer) -> None:

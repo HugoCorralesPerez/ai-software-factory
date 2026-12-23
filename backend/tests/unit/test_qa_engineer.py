@@ -67,6 +67,27 @@ def test_a_criterion_without_a_valid_test_is_declared_unproved(
     assert [m.criterion for m in draft.manual] == ["AC-2.1"]
 
 
+def test_only_what_is_left_has_to_be_answered_again(database: Database, tmp_path: Path) -> None:
+    requirements = REQUIREMENTS.model_copy(deep=True)
+    first = requirements.criteria_for(SPENDING.id)[0]
+    second = first.model_copy(update={"id": "AC-2.9", "then": "the page shows a chart"})
+    requirements.acceptance_criteria.append(second)
+    label = next(iter(interface_tests(BLUEPRINT)))
+    rest = {
+        "scenarios": [],
+        "interface": [{"criterion": "AC-2.9", "tests": [label]}],
+        "manual": [],
+    }
+    provider = ScriptedProvider([spending_draft(), json.dumps(rest)])
+    bench = make_bench(database, provider, tmp_path)
+    draft = qa_engineer.write_scenarios(bench, BLUEPRINT, requirements, SPENDING)
+    correction = provider.requests[1].messages[-1].content
+    assert "Criterion AC-2.9 is missing" in correction
+    assert "AC-2.1" not in correction
+    assert [s.criterion for s in draft.scenarios] == ["AC-2.1"]
+    assert [i.criterion for i in draft.interface] == ["AC-2.9"]
+
+
 def test_an_interface_test_does_not_prove_a_figure(database: Database, tmp_path: Path) -> None:
     requirements = REQUIREMENTS.model_copy(deep=True)
     criterion = requirements.criteria_for(SPENDING.id)[0]

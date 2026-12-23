@@ -4,7 +4,9 @@ Uses the native ``/api/chat`` endpoint instead of the OpenAI-compatible one beca
 context window, the reasoning switch, grammar-constrained output and real token counts.
 """
 
+import re
 import time
+from string import ascii_lowercase
 from typing import Any
 
 import httpx2
@@ -83,7 +85,7 @@ class OllamaProvider:
         if not final:
             raise LLMError("Ollama closed the stream before finishing", retryable=True)
         return Completion(
-            text="".join(text),
+            text=_plain_names("".join(text)) if request.schema is not None else "".join(text),
             reasoning="".join(reasoning),
             model=request.model,
             provider=self.name,
@@ -142,7 +144,7 @@ class OllamaProvider:
             "keep_alive": "15m",
         }
         if request.schema is not None:
-            payload["format"] = portable_schema(request.schema)
+            payload["format"] = _in_order(portable_schema(request.schema))
         return payload
 
     @staticmethod
@@ -157,3 +159,35 @@ class OllamaProvider:
             f"Ollama answered {response.status_code}: {detail}",
             retryable=response.status_code >= 500,
         )
+
+
+# The order of the fields --------------------------------------------------------------------------
+#
+# The grammar of Ollama makes a model write the fields of an object in alphabetical order. The order
+# is part of the question: a model asked for "operation, values, expected status" had to give the
+# expected status first, before it had decided what to call. So the names travel with a letter in
+# front that keeps them in their order, and the answer comes back without it.
+
+_MARKED = re.compile(r'"[a-z]__(\w+)"(\s*:)')
+
+
+def _in_order(schema: Any) -> Any:
+    if isinstance(schema, list):
+        return [_in_order(item) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    names = schema.get("properties")
+    if not isinstance(names, dict):
+        return {key: _in_order(value) for key, value in schema.items()}
+    marked = {name: name for name in names}
+    if list(names) != sorted(names) and len(names) <= len(ascii_lowercase):
+        marked = {n: f"{letter}__{n}" for letter, n in zip(ascii_lowercase, names, strict=False)}
+    return {
+        **{key: _in_order(value) for key, value in schema.items() if key != "properties"},
+        "properties": {marked[name]: _in_order(value) for name, value in names.items()},
+        **({"required": [marked[n] for n in schema["required"]]} if "required" in schema else {}),
+    }
+
+
+def _plain_names(text: str) -> str:
+    return _MARKED.sub(r'"\1"\2', text)

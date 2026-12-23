@@ -187,6 +187,22 @@ def test_the_planner_adds_notes(database: Database, tmp_path: Path) -> None:
     assert "price (decimal" in question
 
 
+def test_a_task_can_be_named_with_its_title(database: Database, tmp_path: Path) -> None:
+    draft = {
+        "tasks": [
+            {
+                "task": f"{task.key} {task.title}. {task.description}",
+                "notes": f"{task.key}: Mind it.",
+            }
+            for task in planner.outline_plan(BLUEPRINT).tasks
+            if task.kind.is_development
+        ]
+    }
+    provider = ScriptedProvider([json.dumps(draft)])
+    plan = planner.plan(make_bench(database, provider, tmp_path), BLUEPRINT, REQUIREMENTS)
+    assert {task.notes for task in plan.tasks if task.kind.is_development} == {"Mind it."}
+
+
 def test_only_missing_notes_are_worth_another_question(database: Database, tmp_path: Path) -> None:
     extra = plan_draft()
     invented = {"task": "BE-99", "notes": "Add a table of loans."}

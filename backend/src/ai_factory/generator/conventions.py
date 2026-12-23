@@ -40,11 +40,14 @@ enum -> Literal[...] with exactly the listed values; reference -> int
 Optional fields are `<type> | None` with None as default. Required fields have no default."""
 
 REPORT_QUERIES = """\
-Figures that count only some records, in one query: func.sum(Model.amount).filter(Model.kind == \
-"x"). A function has "filter"; "where" belongs to select().
-With nothing to add up, SUM is None: write `total or Decimal(0)`.
-To have a row for every category, also those without records, start from the category and use \
-outerjoin, with the conditions of the other table inside the join."""
+- Totals without groups: one query with .one(), and no loop. When each total counts only some \
+records: func.sum(Model.amount).filter(Model.kind == "x"). A function has "filter"; "where" \
+belongs to select().
+- With nothing to add up, SUM is None: write `total or Decimal(0)` before doing sums with it.
+- One month: start, end = month_range(month), and then \
+.where(Model.date >= start, Model.date < end).
+- A row for every category, also for those without records: select from the category with \
+outerjoin, and put the conditions about the other table inside the join."""
 
 FORM_KIT = """\
 import { ... } from "../ui" (from src/pages/ it is "../components/ui"):

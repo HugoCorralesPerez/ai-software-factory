@@ -86,7 +86,7 @@ def _similar_unit(library: Blueprint, blueprint: Blueprint, unit: FileUnit) -> F
         report = blueprint.report(unit.source)
         monthly, total = library.reports
         needs_groups = report is not None and any(f.type == "list" for f in report.fields)
-        return report_unit(monthly if needs_groups or (report and report.params) else total)
+        return report_unit(monthly if needs_groups else total)
     if unit.kind is UnitKind.PAGE:
         page = next(page for page in blueprint.pages if page.name == unit.source)
         overview, books, authors = library.pages
@@ -199,7 +199,8 @@ def _report_brief(blueprint: Blueprint, files: ProjectFiles, report: Report) -> 
             + "\n```",
             _existing(files, [model_unit(entity) for entity in blueprint.creation_order]),
             f"Available:\n{conventions.BACKEND_CORE}",
-            f"Without matching records the figures are zero.\n{conventions.REPORT_QUERIES}",
+            "Without matching records the figures are zero.",
+            f"How to write the queries:\n{conventions.REPORT_QUERIES}",
         ]
     )
 

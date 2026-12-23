@@ -1,0 +1,113 @@
+"""Acceptance scenarios -> pytest modules of the generated project."""
+
+import re
+
+from ai_factory.domain import naming
+from ai_factory.domain.blueprint import Blueprint, Endpoint
+from ai_factory.domain.requirements import AcceptanceCriterion, FunctionalRequirement
+from ai_factory.generator.python_code import literal
+from ai_factory.generator.samples import UNKNOWN_ID
+from ai_factory.quality.oracle import Scalar
+from ai_factory.quality.scenarios import CheckDraft, ScenarioDraft, StepDraft, variable
+
+_ON_ONE_RECORD = frozenset({"retrieve", "update", "delete"})
+
+
+def acceptance_path(requirement_id: str) -> str:
+    return f"backend/tests/acceptance/test_{naming.to_snake(requirement_id)}.py"
+
+
+def criterion_prefix(criterion_id: str) -> str:
+    """Start of the name of every test that proves a criterion: ``AC-3.1`` -> ``test_ac_3_1_``."""
+    return f"test_{re.sub(r'[^a-z0-9]+', '_', criterion_id.lower())}_"
+
+
+def compile_acceptance(
+    blueprint: Blueprint,
+    requirement: FunctionalRequirement,
+    criteria: list[AcceptanceCriterion],
+    scenarios: list[ScenarioDraft],
+) -> str:
+    """The pytest module that proves the criteria of one requirement."""
+    sentences = {criterion.id: criterion.sentence for criterion in criteria}
+    blocks: list[str] = []
+    names: set[str] = set()
+    for scenario in scenarios:
+        title = naming.slugify(scenario.title).replace("-", "_")
+        name = criterion_prefix(scenario.criterion) + title
+        while name in names:
+            name += "_again"
+        names.add(name)
+        blocks.append(_test_function(blueprint, scenario, name, sentences[scenario.criterion]))
+    body = "\n\n\n".join(blocks)
+    imports = ["import pytest"] if "pytest." in body else []
+    imports.append("from fastapi.testclient import TestClient")
+    if "pick(" in body:
+        imports += ["", "from tests.support import pick"]
+    title = requirement.title.rstrip(".").replace('"', "'")
+    return (
+        f'"""Acceptance tests of {requirement.id}: {title}."""\n\n'
+        + "\n".join(imports)
+        + f"\n\n\n{body}\n"
+    )
+
+
+def _test_function(blueprint: Blueprint, scenario: ScenarioDraft, name: str, sentence: str) -> str:
+    operations = {endpoint.operation: endpoint for endpoint in blueprint.endpoints}
+    lines = [
+        f"def {name}(client: TestClient) -> None:",
+        f'    """{scenario.criterion}. {sentence.replace(chr(34), chr(39))}"""',
+    ]
+    saved: set[str] = set()
+    for step in scenario.steps:
+        lines += _step_code(operations[step.operation], step, saved)
+    return "\n".join(lines)
+
+
+def _step_code(endpoint: Endpoint, step: StepDraft, saved: set[str]) -> list[str]:
+    path = endpoint.path
+    if endpoint.kind in _ON_ONE_RECORD:
+        path = path.split("{", maxsplit=1)[0] + (
+            f"{{{variable(step.record)}}}" if step.record in _names(saved) else str(UNKNOWN_ID)
+        )
+    url = f'f"{path}"' if "{" in path else f'"{path}"'
+    pairs = ", ".join(f"{literal(v.name)}: {_value_code(v.value, saved)}" for v in step.values)
+    keyword = "json" if endpoint.kind in {"create", "update"} else "params"
+    arguments = f", {keyword}={{{pairs}}}" if pairs or keyword == "json" else ""
+    lines = [
+        f"    response = client.{endpoint.method.lower()}({url}{arguments})",
+        f"    assert response.status_code == {step.expect_status}, response.text",
+    ]
+    if step.save_as and endpoint.kind == "create" and step.expect_status == 201:
+        name = variable(step.save_as)
+        saved.add(name)
+        lines.append(f'    {name} = response.json()["id"]')
+    lines += [f"    {_check_code(check, saved)}" for check in step.checks]
+    return lines
+
+
+def _check_code(check: CheckDraft, saved: set[str]) -> str:
+    path = literal(check.path)
+    # Longer names first: "$food" must not be found inside "$food_shop".
+    for record in sorted(saved, key=len, reverse=True):
+        for name in sorted(_names({record}), key=len, reverse=True):
+            if name in path:
+                path = "f" + path.replace(name, f"{{{record}}}").removeprefix("f")
+    actual = f"pick(response.json(), {path})"
+    expected = check.equals
+    if expected is None or isinstance(expected, bool):
+        return f"assert {actual} is {expected}"
+    if isinstance(expected, int | float):
+        return f"assert {actual} == pytest.approx({expected})"
+    return f"assert {actual} == {_value_code(expected, saved)}"
+
+
+def _value_code(value: Scalar, saved: set[str]) -> str:
+    if isinstance(value, str) and value.startswith("$") and variable(value) in saved:
+        return variable(value)
+    return literal(value)
+
+
+def _names(variables: set[str]) -> set[str]:
+    """Ways a scenario may refer to saved records."""
+    return {f"${v}" for v in variables} | {f"${v.removesuffix('_id')}" for v in variables}

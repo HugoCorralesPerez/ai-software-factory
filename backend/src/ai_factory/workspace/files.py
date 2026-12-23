@@ -89,6 +89,21 @@ class ProjectFiles:
         target.write_text(content, encoding="utf-8")
         return _describe(path, before, content, author)
 
+    def describe(self, path: str, before: str | None, *, author: str) -> Change | None:
+        """What changed in a file since ``before``, including what a formatter did."""
+        after = self.read(path)
+        return None if after == before else _describe(path, before, after, author)
+
+    def restore(self, path: str, content: str | None) -> None:
+        """Undo an attempt: put back earlier content, or remove a file that did not exist."""
+        target = self.resolve(path)
+        if path in self._locked:
+            raise PermissionDeniedError(f"'{path}' is locked")
+        if content is None:
+            target.unlink(missing_ok=True)
+        else:
+            target.write_text(content, encoding="utf-8")
+
     def _authorise(self, path: str, author: str) -> None:
         if author != PLATFORM and not profile_of(author).may_write(path):
             raise PermissionDeniedError(f"{profile_of(author).name} may not write '{path}'")

@@ -1,0 +1,204 @@
+"""Analyst, architect and planner: what they accept from a model and what they do with it."""
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from ai_factory.agents import architect, planner, product_analyst
+from ai_factory.agents.workbench import ProjectBrief
+from ai_factory.domain.errors import AgentOutputError
+from ai_factory.generator import conventions
+from ai_factory.generator.scaffold import TEMPLATE_DIR
+from ai_factory.generator.units import all_units
+from ai_factory.persistence.database import Database
+from tests.support import library
+from tests.support.bench import make_bench
+from tests.support.fakes import ScriptedProvider
+from tests.support.requirements import PRODUCT, QUALITY, REQUIREMENTS, SPECIFICATION
+
+BLUEPRINT = library.load_blueprint()
+BRIEF = ProjectBrief(name="Library", specification=SPECIFICATION)
+
+
+def test_the_analyst_must_cover_every_item_of_the_specification(
+    database: Database, tmp_path: Path
+) -> None:
+    incomplete = PRODUCT.model_copy(
+        update={"functional": [PRODUCT.functional[0], PRODUCT.functional[0]]}
+    )
+    provider = ScriptedProvider(
+        [incomplete.model_dump_json(), PRODUCT.model_dump_json(), QUALITY.model_dump_json()]
+    )
+    spec = product_analyst.analyse(make_bench(database, provider, tmp_path), BRIEF)
+    complaint = provider.requests[1].messages[-1].content
+    assert "'See how much was spent on books each month' and no requirement covers it" in complaint
+    assert "appears more than once" in complaint
+    assert [c.id for c in spec.acceptance_criteria] == ["AC-1.1", "AC-1.2", "AC-2.1"]
+    assert spec.acceptance_criteria[0].sentence == (
+        "Given an author called Ursula, when the librarian registers a book of 12.50, "
+        "then the book appears in the list."
+    )
+
+
+def test_the_specification_is_quoted_and_never_rewritten(
+    database: Database, tmp_path: Path
+) -> None:
+    provider = ScriptedProvider([PRODUCT.model_dump_json(), QUALITY.model_dump_json()])
+    product_analyst.analyse(make_bench(database, provider, tmp_path), BRIEF, feedback="Add loans")
+    prompt = provider.requests[0].messages[0].content
+    assert f"<specification>\n{SPECIFICATION.strip()}\n</specification>" in prompt
+    assert "<customer_comment>\nAdd loans\n</customer_comment>" in prompt
+
+
+def test_the_architect_builds_a_blueprint_in_three_steps(
+    database: Database, tmp_path: Path
+) -> None:
+    provider = ScriptedProvider(
+        [architect.example("data"), architect.example("reports"), architect.example("interface")]
+    )
+    bench = make_bench(database, provider, tmp_path)
+    blueprint = architect.design(bench, BRIEF, REQUIREMENTS)
+    assert blueprint.entities == BLUEPRINT.entities
+    assert blueprint.reports == BLUEPRINT.reports
+    assert blueprint.pages == BLUEPRINT.pages
+    assert (blueprint.app_name, blueprint.slug) == ("Library Desk", "library-desk")
+
+
+def test_an_impossible_design_goes_back_with_the_reason(database: Database, tmp_path: Path) -> None:
+    broken = json.loads(architect.example("data"))
+    broken["entities"][1]["fields"][-1]["references"] = "Publisher"
+    provider = ScriptedProvider(
+        [
+            json.dumps(broken),
+            architect.example("data"),
+            architect.example("reports"),
+            architect.example("interface"),
+        ]
+    )
+    architect.design(make_bench(database, provider, tmp_path), BRIEF, REQUIREMENTS)
+    assert "must be one of the entities: Author, Book" in provider.requests[1].messages[-1].content
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Money: my <b>app</b>", "Money my b app b"),
+        ("  ", "Application"),
+        ("Fin_Track", "Fin Track"),
+    ],
+)
+def test_application_names_are_safe_everywhere(raw: str, expected: str) -> None:
+    assert architect.application_name(raw) == expected
+
+
+# Planner ------------------------------------------------------------------------------------------
+
+
+def plan_draft() -> dict[str, object]:
+    work = [t for t in planner.outline_plan(BLUEPRINT).tasks if t.kind.is_development]
+    return {
+        "tasks": [{"task": t.key, "priority": "must", "notes": f"Mind {t.key}."} for t in work],
+        "coverage": [
+            {"criterion": "AC-1.1", "tasks": ["BE-3", "FE-2"]},
+            {"criterion": "AC-1.2", "tasks": ["FE-2"]},
+            {"criterion": "AC-2.1", "tasks": ["BE-4", "FE-1"]},
+        ],
+    }
+
+
+def test_every_agent_file_belongs_to_exactly_one_task() -> None:
+    plan = planner.outline_plan(BLUEPRINT)
+    planned = [path for task in plan.tasks for path in task.files]
+    assert sorted(planned) == sorted(unit.path for unit in all_units(BLUEPRINT))
+    assert plan.stages()[0] == ["FND-1"]
+    assert plan.stages()[-1] == ["REL-1"]
+    owner = plan.owner_of("backend/app/services/books.py")
+    assert owner is not None
+    assert owner.key == "BE-3"
+    assert owner.depends_on == ["BE-1", "BE-2"]
+
+
+def test_the_planner_adds_notes_and_coverage(database: Database, tmp_path: Path) -> None:
+    provider = ScriptedProvider([json.dumps(plan_draft())])
+    plan = planner.plan(make_bench(database, provider, tmp_path), BLUEPRINT, REQUIREMENTS)
+    books = plan.task("BE-3")
+    assert books is not None
+    assert (books.notes, books.criteria) == ("Mind BE-3.", ["AC-1.1"])
+
+
+def test_notes_about_tasks_that_do_not_exist_are_refused(
+    database: Database, tmp_path: Path
+) -> None:
+    wrong = json.loads(json.dumps(plan_draft()).replace('"BE-4"', '"BE-9"'))
+    wrong["coverage"].pop(0)
+    provider = ScriptedProvider([json.dumps(wrong), json.dumps(plan_draft())])
+    planner.plan(make_bench(database, provider, tmp_path), BLUEPRINT, REQUIREMENTS)
+    complaint = provider.requests[1].messages[-1].content
+    for problem in (
+        "Task BE-4 has no notes",
+        "There is no task BE-9",
+        "Criterion AC-1.1 is not covered",
+        "AC-2.1: there is no task BE-9",
+    ):
+        assert problem in complaint
+
+
+def test_the_run_goes_on_without_the_planner_and_says_so(
+    database: Database, tmp_path: Path
+) -> None:
+    bench = make_bench(database, ScriptedProvider(lambda _: "I would rather not"), tmp_path)
+    plan = planner.plan(bench, BLUEPRINT, REQUIREMENTS)
+    spending = plan.task("BE-4")
+    assert spending is not None
+    assert spending.criteria == ["AC-2.1"]
+    covered = {criterion for task in plan.tasks for criterion in task.criteria}
+    assert covered == {"AC-1.1", "AC-1.2", "AC-2.1"}
+
+
+def test_other_agents_do_give_up_when_a_model_never_answers_well(
+    database: Database, tmp_path: Path
+) -> None:
+    bench = make_bench(database, ScriptedProvider(lambda _: "{}"), tmp_path)
+    with pytest.raises(AgentOutputError):
+        product_analyst.analyse(bench, BRIEF)
+
+
+# What agents are told about the template -----------------------------------------------------------
+
+
+def test_the_ui_kit_described_to_agents_is_the_one_that_exists() -> None:
+    index = (TEMPLATE_DIR / "frontend/src/components/ui/index.ts").read_text()
+    exported = {
+        name.strip()
+        for names in re.findall(r"^export \{([^}]+)\}", index, re.MULTILINE)
+        for name in names.split(",")
+        if name.strip() and not name.strip().startswith("type ")
+    }
+    text = f"{conventions.FORM_KIT}\n{conventions.PAGE_KIT}"
+    assert {name for name in exported if not re.search(rf"\b{name}\b", text)} == set()
+    described = re.findall(r"^- ([A-Z]\w+(?:, [A-Z]\w+)*)", text, re.MULTILINE)
+    assert {name for item in described for name in item.split(", ")} <= exported
+
+
+@pytest.mark.parametrize(
+    ("text", "module"),
+    [
+        (conventions.FORMAT_HELPERS, "frontend/src/lib/format.ts"),
+        (conventions.FORM_HELPERS, "frontend/src/lib/form.ts"),
+        (conventions.BACKEND_CORE, "backend/app/core/types.py"),
+        (conventions.BACKEND_CORE, "backend/app/core/errors.py"),
+    ],
+)
+def test_the_helpers_described_to_agents_exist(text: str, module: str) -> None:
+    source = (TEMPLATE_DIR / module).read_text()
+    offered = re.findall(
+        r"^(?:export function|def|class) ([A-Za-z]\w*)|^export const (\w+)|^([A-Z]\w+) =",
+        source,
+        re.MULTILINE,
+    )
+    names = {name for match in offered for name in match if name}
+    ignored = {"AppError", "register_error_handlers"}
+    missing = {name for name in names - ignored if not re.search(rf"\b{name}\b", text)}
+    assert missing == set()

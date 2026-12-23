@@ -210,7 +210,7 @@ def _resource_tests(page: Page, entity: Entity) -> list[str]:
         blocks.append(_rejection_test(entity, route))
     if entity.supports_update:
         blocks.append(
-            f'test("edits {_article(label)}", async () => {{\n'
+            f'test("edits {naming.with_article(label)}", async () => {{\n'
             "  const api = fakeApi();\n"
             f"  const user = renderApp({route});\n"
             "  const edit = (await screen.findAllByRole"
@@ -227,7 +227,7 @@ def _resource_tests(page: Page, entity: Entity) -> list[str]:
         )
     if entity.supports_delete:
         blocks.append(
-            f'test("asks before deleting {_article(label)}", async () => {{\n'
+            f'test("asks before deleting {naming.with_article(label)}", async () => {{\n'
             "  const api = fakeApi();\n"
             f"  const user = renderApp({route});\n"
             "  const remove = (await screen.findAllByRole"
@@ -301,7 +301,7 @@ def _expected_body(entity: Entity) -> str:
 def _create_test(entity: Entity, route: str) -> str:
     path, name = entity.path, sample_name(entity)
     return (
-        f'test("creates {_article(entity.label.lower())}", async () => {{\n'
+        f'test("creates {naming.with_article(entity.label.lower())}", async () => {{\n'
         + _open_form(entity, route)
         + _fill_form(entity)
         + '  await user.click(within(dialog).getByRole("button", { name: "Save" }));\n'
@@ -319,8 +319,9 @@ def _validation_test(entity: Entity, route: str) -> list[str]:
     if field is None:
         return []
     label = json.dumps(field.label)
+    noun = naming.with_article(entity.label.lower())
     return [
-        f'test("does not send {_article(entity.label.lower())} with missing data", async () => {{\n'
+        f'test("does not send {noun} with missing data", async () => {{\n'
         + _open_form(entity, route)
         + f'  await setField(user, dialog, {label}, "");\n'
         '  await user.click(within(dialog).getByRole("button", { name: "Save" }));\n'
@@ -334,8 +335,9 @@ def _rejection_test(entity: Entity, route: str) -> str:
     failures = (
         f'{{ "POST {entity.path}": {{ status: 409, detail: "Something else already uses it" }} }}'
     )
+    noun = naming.with_article(entity.label.lower())
     return (
-        f'test("keeps the form open when the API rejects {_article(entity.label.lower())}", '
+        f'test("keeps the form open when the API rejects {noun}", '
         "async () => {\n"
         + _open_form(entity, route, failures).replace("const api = ", "")
         + _fill_form(entity)
@@ -373,7 +375,3 @@ def _filters_test(entity: Entity, route: str) -> str:
         f"  const user = renderApp({route});\n"
         '  const bar = await screen.findByLabelText("Filters");\n' + "".join(lines) + "});"
     )
-
-
-def _article(text: str) -> str:
-    return f"{'an' if text[:1] in 'aeiou' else 'a'} {text}"

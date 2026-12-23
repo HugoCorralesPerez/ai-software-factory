@@ -254,6 +254,12 @@ class Entity(BaseModel):
         return next(iter(preferred or strings), None)
 
     @property
+    def date_field(self) -> EntityField | None:
+        """Lists show the most recent record first when records happen on a date."""
+        dated = {FieldType.DATE, FieldType.DATETIME}
+        return next((f for f in self.fields if f.type in dated and f.required), None)
+
+    @property
     def references(self) -> list[EntityField]:
         return [f for f in self.fields if f.type is FieldType.REFERENCE]
 

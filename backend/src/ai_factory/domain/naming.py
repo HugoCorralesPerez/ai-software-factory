@@ -53,6 +53,11 @@ def humanize(name: str) -> str:
     return text[:1].upper() + text[1:]
 
 
+def with_article(noun: str) -> str:
+    """``author`` -> ``an author``."""
+    return f"{'an' if noun[:1].lower() in 'aeiou' else 'a'} {noun}"
+
+
 def singularize(word: str) -> str:
     lower = word.lower()
     if lower in _UNCOUNTABLE:

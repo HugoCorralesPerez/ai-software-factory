@@ -66,8 +66,9 @@ def analyse(
             "Now complete the analysis: non-functional requirements that can be checked in this "
             "application, the points the customer left open with the assumption you take for each, "
             "edge cases with their expected behaviour, and what is out of scope. An assumption "
-            "never takes away something that a requirement above already gives. Few and different "
-            "entries are better than many alike.",
+            "never takes away something that a requirement above already gives. When a list of "
+            "options is left open, such as the categories of something, assume that people add "
+            "and change their own. Few and different entries are better than many alike.",
             task_id=task_id,
         ),
         QualityDraft,
@@ -113,19 +114,20 @@ def _customer_text(brief: ProjectBrief, feedback: str) -> str:
 
 def review_product(draft: ProductDraft, specification: str) -> list[str]:
     """Nothing the customer listed may be lost."""
+    functional = tidied(draft).functional
     texts = [
         " ".join(
             [item.title, item.description]
             + [f"{c.given} {c.when} {c.then}" for c in item.acceptance_criteria]
         )
-        for item in draft.functional
+        for item in functional
     ]
     issues = [
         f"The customer asks to '{capability}' and no requirement covers it."
         for capability in requested_capabilities(specification)
         if not any(covers(text, capability) for text in texts)
     ]
-    if len(tidied(draft).functional) < _FEWEST:
+    if len(functional) < _FEWEST:
         issues.append(
             f"Write at least {_FEWEST} different things that people do with the application. Its "
             "qualities, such as tests or a responsive design, come in the next step."
@@ -136,15 +138,20 @@ def review_product(draft: ProductDraft, specification: str) -> list[str]:
 def tidied(draft: ProductDraft) -> ProductDraft:
     """Without what is repeated, and without what is about the code and not about its users.
 
-    Leaving it out is the only right answer, so there is no need to ask for the document again.
+    Leaving it out is the only right answer, so there is no need to ask for the document again. Two
+    requirements that are checked in the same way are the same one, whatever their titles say.
     """
-    seen: set[str] = set()
+    titles: set[str] = set()
+    checked: set[str] = set()
     kept = []
     for item in draft.functional:
         title = item.title.lower()
-        if title not in seen and not _ABOUT_THE_CODE.search(title):
+        checks = {f"{c.given}|{c.when}|{c.then}".lower() for c in item.acceptance_criteria}
+        repeated = title in titles or len(checks & checked) * 2 > len(checks)
+        if not repeated and not _ABOUT_THE_CODE.search(title):
             kept.append(item)
-        seen.add(title)
+            checked |= checks
+        titles.add(title)
     return draft.model_copy(update={"functional": kept})
 
 

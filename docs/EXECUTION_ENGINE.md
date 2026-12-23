@@ -88,6 +88,8 @@ The same loop is used for documents and for code:
    is one of the mistakes that small models repeat.
 
 The temperature rises slightly in each attempt, so that the model does not insist on the same idea.
+An answer that never ends is cut at a length that fits each kind of file, and it is not shown to the
+model again: it would go on with it.
 
 ## The correction loop
 

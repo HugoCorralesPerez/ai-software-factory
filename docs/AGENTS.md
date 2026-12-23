@@ -97,11 +97,12 @@ matched with one of the browser journeys. Criteria that nothing can prove are de
 When a test fails and several files could be guilty, it reads them and decides.
 
 **Code Reviewer and Security Auditor.** They read files written by agents and report findings. A
-finding that does not quote text that exists in the file is discarded.
+finding that does not quote text that exists in the file is discarded, and the audit says how many
+were.
 
-**Documentation Engineer.** Writes the user guide. A guide that mentions a page, button or field that
-does not exist is rejected, and if there is no valid one, the platform writes a plain guide from
-the blueprint and says so.
+**Documentation Engineer.** Writes the user guide. An explanation that mentions a page, button or
+field that does not exist is left out. If a page is left without any, the guide is rejected, and if
+there is no valid one, the platform writes a plain guide from the blueprint and says so.
 
 ## Limits
 

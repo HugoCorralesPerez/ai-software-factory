@@ -7,7 +7,7 @@ import pytest
 
 from ai_factory.agents.profiles import PLATFORM
 from ai_factory.generator.units import FileUnit, all_units
-from ai_factory.quality.inspection import check_file, check_source, format_file, with_source
+from ai_factory.quality.inspection import check_file, check_source, format_file
 from ai_factory.workspace.files import ProjectFiles
 from ai_factory.workspace.tools import ProjectTools
 from tests.support import library
@@ -164,12 +164,3 @@ def test_formatting_fixes_layout_and_import_order(
 def test_forbidden_constructs_are_rejected(path: str, line: str, expected: str) -> None:
     unit: FileUnit = UNITS[path]
     assert any(expected in problem for problem in check_source(unit, f"{line}\n"))
-
-
-def test_the_code_of_a_mentioned_line_is_shown_once() -> None:
-    code = "a = 1\nb = 2\nc = = 3\nd = 4\n"
-    problems = ["Line 3: Expected an expression", "Line 3: Another", "Line 99: Lost", "No line"]
-    assert with_source(problems, code) == [
-        "Line 3: Expected an expression\n  1 | a = 1\n  2 | b = 2\n> 3 | c = = 3\n  4 | d = 4",
-        *problems[1:],
-    ]

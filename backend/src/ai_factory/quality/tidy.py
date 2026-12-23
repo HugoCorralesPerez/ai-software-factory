@@ -1,5 +1,5 @@
-"""Corrections with only one right answer: imports that are missing, misplaced or left over, and
-values nobody uses.
+"""Corrections with only one right answer: imports that are missing, misplaced or left over, values
+nobody uses, and a parenthesis closed with a brace.
 
 Editors do this while people type. Doing it here means that an attempt of the model is never spent
 on something that needs no judgement. The compiler and the linter say what is wrong, and only what
@@ -24,6 +24,7 @@ _IMPORT = re.compile(
 _MISSING = re.compile(r"Cannot find name '(\w+)'")
 _UNUSED_IMPORT = re.compile(r"'(\w+)' is imported but never used")
 _UNUSED_VALUE = re.compile(r"^Line (\d+): \w+ '(\w+)' is declared but never used")
+_UNCLOSED = re.compile(r"^Line (\d+): '\)' expected")
 _DESTRUCTURED = re.compile(r"^(?P<start>\s*const \{ )(?P<names>.+)(?P<end> \} = .+;)$")
 
 
@@ -65,7 +66,7 @@ def exports_of(files: ProjectFiles) -> dict[str, Export]:
 
 def tidy(path: str, code: str, problems: list[str], exports: dict[str, Export]) -> str:
     """The same code with the mechanical part of ``problems`` corrected."""
-    code = _without_unused_values(code, problems)
+    code = _close_parentheses(_without_unused_values(code, problems), problems)
     block = _Imports.of(path, code)
     block.correct_modules(exports)
     for problem in problems:
@@ -157,6 +158,17 @@ def _names(text: str) -> list[str]:
 
 def _module_of(path: str) -> str:
     return path.rsplit(".", 1)[0].removesuffix("/index")
+
+
+def _close_parentheses(code: str, problems: list[str]) -> str:
+    """`actions={(row) => ( ... }}` closes with a brace what a parenthesis had opened."""
+    lines = code.splitlines(keepends=True)
+    for problem in problems:
+        match = _UNCLOSED.match(problem)
+        if match and int(match[1]) <= len(lines):
+            index = int(match[1]) - 1
+            lines[index] = re.sub(r"^(\s*)\}\}$", r"\1)}", lines[index])
+    return "".join(lines)
 
 
 def _without_unused_values(code: str, problems: list[str]) -> str:

@@ -5,9 +5,10 @@ from the design, so no model is asked: an invented or forgotten task would cost 
 agent adds what needs judgement: what whoever develops each task has to watch out for.
 """
 
-from typing import Annotated
+import re
+from typing import Annotated, Any
 
-from pydantic import Field
+from pydantic import BeforeValidator, Field
 
 from ai_factory.agents.answers import ask_structured
 from ai_factory.agents.architect import describe_entities, describe_reports
@@ -36,10 +37,22 @@ from ai_factory.generator.units import (
 
 ROLE = AgentRole.PLANNER
 
+_KEY = re.compile(r"(?:BE|FE)-\d+")
+
+
+def _only_the_key(value: Any) -> Any:
+    """``BE-1 Database models. Define the tables...`` names the task as well as ``BE-1``."""
+    match = _KEY.match(value.strip()) if isinstance(value, str) else None
+    return match[0] if match else value
+
+
+def _without_the_key(value: Any) -> Any:
+    return re.sub(rf"^\s*{_KEY.pattern}\s*[:.-]\s*", "", value) if isinstance(value, str) else value
+
 
 class TaskNotesDraft(Draft):
-    task: ShortText
-    notes: Annotated[str, Field(max_length=500), shorten_to(500)]
+    task: Annotated[ShortText, BeforeValidator(_only_the_key)]
+    notes: Annotated[str, Field(max_length=500), shorten_to(500), BeforeValidator(_without_the_key)]
 
 
 class PlanDraft(Draft):

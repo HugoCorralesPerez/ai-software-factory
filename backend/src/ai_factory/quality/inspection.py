@@ -38,6 +38,7 @@ _FORBIDDEN_TSX = {
     r"\b(localStorage|sessionStorage)\b": "Data belongs to the API, not to the browser.",
 }
 _TSX_PACKAGES = frozenset({"react", "react-router"})
+_MENTIONED_LINE = re.compile(r"Line (\d+): ")
 _TSC_ERROR = re.compile(r"^(?P<file>\S+?)\((?P<line>\d+),\d+\): error TS\d+: (?P<message>.+)$")
 
 
@@ -66,6 +67,25 @@ def _tsx_imports(code: str) -> list[str]:
     modules = re.findall(r"""\bfrom\s+["']([^"']+)["']""", code)
     unknown = sorted({m for m in modules if not m.startswith(".")} - _TSX_PACKAGES)
     return [f"'{name}' may not be imported here." for name in unknown]
+
+
+def with_source(problems: list[str], code: str) -> list[str]:
+    """Add the code of each line that a problem mentions. A model cannot count lines."""
+    lines, seen, explained = code.splitlines(), set[int](), []
+    for problem in problems:
+        match = _MENTIONED_LINE.match(problem)
+        number = int(match[1]) if match else 0
+        if 0 < number <= len(lines) and number not in seen:
+            seen.add(number)
+            first = max(number - 2, 1)
+            shown = "\n".join(
+                f"{'>' if n == number else ' '} {n} | {line}"
+                for n, line in enumerate(lines[first - 1 : number + 1], start=first)
+            )
+            explained.append(f"{problem}\n{shown}")
+        else:
+            explained.append(problem)
+    return explained
 
 
 def format_file(tools: ProjectTools, unit: FileUnit) -> None:

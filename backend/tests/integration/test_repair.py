@@ -107,7 +107,12 @@ def test_a_correction_that_breaks_something_else_is_undone(make_lab: Callable[..
     lab = make_lab()
     good = lab.spoil(SERVICE, "order_by(Author.name)", "order_by(Author.id)")
     spoiled = lab.bench.files.read(SERVICE)
-    worse = "db.flush()".join(good.rsplit("db.commit()", 1))  # deletions would be lost
+    # Changing an author that does not exist would seem to work. Only the tests look at that.
+    worse = good.replace(
+        "author = get_author(db, author_id)\n    for",
+        "author = db.get(Author, author_id) or Author(id=author_id)\n    for",
+    )
+    assert worse != good
     lab.provider.will_answer(DIAGNOSIS, fenced(worse))
     result = repair_round(lab.bench, lab.project, lab.test(), iteration=1, attempts_allowed=3)
     assert not result.changed

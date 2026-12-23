@@ -140,3 +140,10 @@ def test_other_kinds_of_import_stay(exports: dict[str, Export]) -> None:
         'import { TextField } from "../ui";\n'
         'import React from "react";\n\nexport const a = <TextField />;\n'
     )
+
+
+def test_a_parenthesis_is_closed_with_a_parenthesis(exports: dict[str, Export]) -> None:
+    code = "<DataTable\n  actions={(row) => (\n    <RowActions label={row.name} />\n  }}\n/>;\n"
+    fixed = tidy(FORM, code, ["Line 4: ')' expected.", "Line 4: Identifier expected."], exports)
+    assert fixed == code.replace("  }}\n", "  )}\n")
+    assert tidy(FORM, code, ["Line 3: ')' expected."], exports) == code

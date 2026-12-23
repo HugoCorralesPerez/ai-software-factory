@@ -96,6 +96,35 @@ def _service_contract(blueprint: Blueprint, entity: Entity) -> dict[str, Any]:
             _call(f"list_{resource}", expect="records"),
             _call(f"get_{singular}", 1, expect=entity.name),
         ],
+        "life": _life(entity, needed),
+    }
+
+
+def _life(entity: Entity, needed: list[Entity]) -> dict[str, Any]:
+    """What can happen to a record, in order: it is created, changed and deleted."""
+    singular = entity.singular
+    steps: list[dict[str, Any]] = []
+    if entity.supports_create:
+        steps.append(_step(f"create_{singular}", f"{entity.name}Create", _values(entity, 1)))
+    if entity.supports_update:
+        steps.append(_step(f"update_{singular}", f"{entity.name}Update", _values(entity, 2)))
+    if entity.supports_delete:
+        steps.append(_step(f"delete_{singular}"))
+    existing = [e for e in needed if e.name != entity.name or not entity.supports_create]
+    return {
+        "class": entity.name,
+        "schemas": f"app.schemas.{entity.resource}",
+        "records": _records(existing),
+        "steps": steps,
+    }
+
+
+def _step(function: str, schema: str = "", values: dict[str, Json] | None = None) -> dict[str, Any]:
+    return {
+        "function": function,
+        "creates": function.startswith("create_"),
+        "schema": schema,
+        "values": values,
     }
 
 
@@ -134,14 +163,19 @@ def _records(entities: list[Entity]) -> list[dict[str, Any]]:
     Those that clash because of a rule of uniqueness are left out by the probe.
     """
     return [
-        {"table": entity.resource, "values": {"id": number, **_record(entity, number)}}
+        {"table": entity.resource, "values": {"id": number, **_typed_values(entity, number)}}
         for entity in entities
         for number in (1, 2)
     ]
 
 
-def _record(entity: Entity, number: int) -> dict[str, Any]:
-    values = {}
+def _typed_values(entity: Entity, number: int) -> dict[str, Any]:
+    fields = {field.name: field for field in entity.fields}
+    return {name: _typed(fields[name], v) for name, v in _values(entity, number).items()}
+
+
+def _values(entity: Entity, number: int) -> dict[str, Json]:
+    values: dict[str, Json] = {}
     for field in entity.fields:
         if number > 1 and not field.required:
             continue
@@ -150,7 +184,7 @@ def _record(entity: Entity, number: int) -> dict[str, Any]:
             value = number
         elif field.type is FieldType.ENUM:
             value = field.enum_values[(number - 1) % len(field.enum_values)]
-        values[field.name] = _typed(field, value)
+        values[field.name] = value
     return values
 
 

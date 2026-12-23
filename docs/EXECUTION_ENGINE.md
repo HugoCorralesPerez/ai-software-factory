@@ -74,10 +74,11 @@ The same loop is used for documents and for code:
 
 1. Ask, with an answer constrained to a schema when it is data.
 2. Check. For data: the schema and the rules of that document. For code, in this order:
-   - forbidden constructs, format, linter and compiler;
-   - a probe that imports the module and compares it with the contract, and calls each function of the
-     backend twice: with an empty database, and with records that it stores for that purpose. A query
-     that joins tables without a condition is an error here, not a wrong total later;
+   - forbidden constructs, notes such as `TODO` or `placeholder`, format, linter and compiler;
+   - a probe that imports the module, compares it with the contract and uses it: it calls each function
+     with an empty database and with stored records, and it creates, changes and deletes a record,
+     checking what is stored after each step. A query that joins tables without a condition is an
+     error here, not a wrong total later;
    - in a page or a form, every title and label of the design has to be in the code.
 3. Correct what has one right answer without asking: imports that are missing or left over, unused
    names.

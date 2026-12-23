@@ -54,6 +54,11 @@ BACKEND_DEFECTS = [
     ("services/reports/monthly_acquisitions.py", ".join(Book, Book.author_id == Author.id)", "", "cartesian product"),
     ("services/authors.py", "def delete_author", "def remove_author", "must define the function delete_author"),
     ("services/authors.py", "from sqlalchemy import select", "from sqlalchemy import selekt", "cannot be imported"),
+    ("services/books.py", "db.add(book)\n    db.commit()\n    return book", "db.add(book)\n    db.commit()\n    return db.get(Book, 0)", "must return the stored Book, not NoneType"),
+    ("services/books.py", "db.add(book)\n    db.commit()", "db.add(book)\n    db.flush()", "create_book does not store the record"),
+    ("services/books.py", "book = Book(**data.model_dump())", 'book = Book(**data.model_dump(), number=1)', "create_book fails with valid data"),
+    ("services/books.py", "    for name, value in data.model_dump().items():\n        setattr(book, name, value)", "    book.title = data.title", "update_book received"),
+    ("services/books.py", "db.delete(get_book(db, book_id))\n    db.commit()", "db.delete(get_book(db, book_id))", "delete_book does not delete the record"),
 ]  # fmt: skip
 
 
@@ -140,6 +145,10 @@ def test_formatting_fixes_layout_and_import_order(
         ("backend/app/services/books.py", "eval('1')", "Dynamic code"),
         ("backend/app/services/books.py", 'db.execute(text("DELETE FROM books"))', "raw SQL"),
         ("backend/app/services/books.py", "x = 1  # noqa", "silencing"),
+        ("backend/app/services/books.py", "return None  # placeholder", "unfinished"),
+        ("backend/app/services/books.py", "raise NotImplementedError", "unfinished"),
+        ("frontend/src/pages/BooksPage.tsx", "// TODO: show the chart", "unfinished"),
+        ("frontend/src/pages/BooksPage.tsx", "{/* Placeholder for the list */}", "unfinished"),
         ("backend/app/services/books.py", "query.where(a == b & c >= d)", "and_(first, second)"),
         (
             "backend/app/services/books.py",

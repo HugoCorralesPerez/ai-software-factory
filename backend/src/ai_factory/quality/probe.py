@@ -3,8 +3,8 @@
 Usage: python probe.py '<json request>'   (current directory: the backend of the project)
 
 Imports the module, compares names, columns, fields and signatures with what the blueprint says and
-calls the functions, first with an empty database and then with a few records. Prints a JSON list of
-problems, each one written for the developer who has to fix it.
+calls the functions: with an empty database, with a few records, and to create, change and delete a
+record. Prints a JSON list of problems, each one written for the developer who has to fix it.
 
 This file only depends on the packages of the generated application, never on the platform.
 """
@@ -110,7 +110,7 @@ def check_functions(module: Any, request: Request) -> list[str]:
             inspect.signature(function).bind(*positional, **dict.fromkeys(call["keywords"]))
         except TypeError as error:
             problems.append(f"{name} does not accept the agreed arguments: {error}.")
-    return problems or _call_functions(module, request)
+    return problems or _call_functions(module, request) or _follow_a_record(module, request)
 
 
 def _call_functions(module: Any, request: Request) -> list[str]:
@@ -150,6 +150,62 @@ def _problems_of(
             else:
                 problems += _judge(shown, result, call["expect"])
     return problems
+
+
+def _follow_a_record(module: Any, request: Request) -> list[str]:
+    """Create, change and delete a record. Each step has its own session, like each request has."""
+    from app.core.database import Base, build_engine
+    from app.core.errors import AppError
+    from sqlalchemy.orm import Session
+    from sqlalchemy.pool import StaticPool
+
+    life = request.get("life")
+    if life is None:
+        return []
+    schemas = importlib.import_module(life["schemas"])
+    engine = build_engine("sqlite://", poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    with engine.begin() as connection:
+        _store(life["records"], Base.metadata.tables, connection)
+    model = next(m.class_ for m in Base.registry.mappers if m.class_.__name__ == life["class"])
+    key = 1
+    for step in life["steps"]:
+        function = getattr(module, step["function"])
+        sent = step["values"] and getattr(schemas, step["schema"]).model_validate(step["values"])
+        arguments = [] if step["creates"] else [key]
+        with Session(engine, expire_on_commit=False) as db:
+            try:
+                result = function(db, *arguments, *([sent] if sent else []))
+            except AppError:
+                # A rule of the business may refuse the sample. The tests have the last word.
+                return []
+            except Exception:
+                return [f"{step['function']} fails with valid data:\n{_own_frames()}"]
+        if sent and not isinstance(result, model):
+            found = type(result).__name__
+            return [f"{step['function']} must return the stored {life['class']}, not {found}."]
+        key = result.id if step["creates"] else key
+        with Session(engine) as db:
+            if problems := _compare_stored(step["function"], db.get(model, key), sent):
+                return problems
+    return []
+
+
+def _compare_stored(name: str, stored: Any, sent: Any) -> list[str]:
+    if sent is None:
+        return [f"{name} does not delete the record. Is db.commit() missing?"] if stored else []
+    if stored is None:
+        return [f"{name} does not store the record. Is db.commit() missing?"]
+    return [
+        f"{name} received {field}={value!r} but stored {getattr(stored, field)!r}."
+        for field, value in sent.model_dump().items()
+        if _without_zone(getattr(stored, field)) != _without_zone(value)
+    ]
+
+
+def _without_zone(value: Any) -> Any:
+    """SQLite does not keep the time zone."""
+    return value.replace(tzinfo=None) if getattr(value, "tzinfo", None) else value
 
 
 def _store(records: list[dict[str, Any]], tables: Any, connection: Any) -> None:

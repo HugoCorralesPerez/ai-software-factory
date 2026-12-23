@@ -15,6 +15,7 @@ from ai_factory.sandbox.base import Execution
 from ai_factory.workspace.tools import PROBE, ProjectTools
 
 _PYTHON_PACKAGES = frozenset({"app", "fastapi", "pydantic", "sqlalchemy"})
+_UNFINISHED = r"(?i){}.*\b(todo|fixme|placeholder|stub|not implemented)\b"
 _FORBIDDEN_PYTHON = {
     r"\b(eval|exec|compile|__import__)\s*\(": "Dynamic code execution is not allowed.",
     r"^\s*(import|from)\s+(os|subprocess|sys|socket|shutil|pathlib|ctypes|importlib)\b": (
@@ -22,12 +23,15 @@ _FORBIDDEN_PYTHON = {
     ),
     r"\btext\s*\(\s*f?[\"']": "Do not write raw SQL; use SQLAlchemy expressions.",
     r"#\s*(noqa|type:\s*ignore)": "Fix the problem instead of silencing the checker.",
+    _UNFINISHED.format("#"): "This is unfinished. Write the code that does the work.",
+    r"\bNotImplementedError\b": "This is unfinished. Write the code that does the work.",
     r"\w\)?\s&\s": (
         "Join conditions with and_(first, second). Python applies & before == and <, so it says "
         "something else."
     ),
 }
 _FORBIDDEN_TSX = {
+    _UNFINISHED.format("(//|/[*])"): "This is unfinished. Write the code that does the work.",
     r"dangerouslySetInnerHTML": "Never insert raw HTML.",
     r"\beval\s*\(|new\s+Function\s*\(": "Dynamic code execution is not allowed.",
     r"@ts-(ignore|nocheck|expect-error)|oxlint-disable|eslint-disable": (

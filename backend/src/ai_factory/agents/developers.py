@@ -14,7 +14,11 @@ from ai_factory.domain.blueprint import Blueprint
 from ai_factory.domain.requirements import RequirementsSpec
 from ai_factory.generator.units import FileUnit
 from ai_factory.quality.inspection import check_file, check_source, format_file
+from ai_factory.quality.tidy import exports_of, tidy
 from ai_factory.workspace.files import Change
+
+_TIDY_ROUNDS = 3
+"""Removing a value can leave an import without use, so once is not always enough."""
 
 
 @dataclass(frozen=True)
@@ -107,14 +111,22 @@ def _produce(bench: Workbench, order: Order, purpose: str, prompt: str) -> Chang
     unit, author = order.unit, author_of(order.unit)
     tools = bench.tools.for_task(order.task_id)
     original = bench.files.read(unit.path) if bench.files.exists(unit.path) else None
+    exports = {} if unit.kind.is_backend else exports_of(bench.files)
 
     def check(code: str) -> list[str]:
         problems = check_source(unit, code)
         if problems:
             return problems
-        bench.files.write(unit.path, code, author=author)
-        format_file(tools, unit)
-        return check_file(tools, order.blueprint, unit)
+        for _ in range(_TIDY_ROUNDS):
+            bench.files.write(unit.path, code, author=author)
+            format_file(tools, unit)
+            problems = check_file(tools, order.blueprint, unit)
+            if not problems or unit.kind.is_backend:
+                return problems
+            code = tidy(unit.path, bench.files.read(unit.path), problems, exports)
+            if code == bench.files.read(unit.path):
+                return problems
+        return problems
 
     ask_code(
         bench.gateway,

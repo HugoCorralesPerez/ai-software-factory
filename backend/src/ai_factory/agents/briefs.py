@@ -98,7 +98,9 @@ def _similar_unit(library: Blueprint, blueprint: Blueprint, unit: FileUnit) -> F
     is_simple = entity is not None and all(
         f.type in {FieldType.STRING, FieldType.TEXT} for f in entity.fields
     )
-    chosen = simple if is_simple and not (entity and entity.filters) else rich
+    # Filters only show in the service. A simple form with a rich example invites to copy fields.
+    needs_filters = unit.kind is UnitKind.SERVICE and entity is not None and bool(entity.filters)
+    chosen = simple if is_simple and not needs_filters else rich
     return {
         UnitKind.MODEL: model_unit,
         UnitKind.SCHEMAS: schemas_unit,

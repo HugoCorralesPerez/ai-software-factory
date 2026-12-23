@@ -75,6 +75,9 @@ MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
 _SYSTEM_FIELDS = frozenset({"id", "created_at", "updated_at"})
 _RESERVED_FIELDS = frozenset({"metadata", "registry", "query", "model_config", "model_fields"})
 _RESERVED_RESOURCES = frozenset({"reports", "health", "core", "types", "client"})
+_CALCULATED = re.compile(
+    r"(?:\w+_)?(?:chart|dashboard|graph|overview|statistic|summary)|balance|total"
+)
 
 # --------------------------------------------------------------------------------------------------
 # Drafts: what the architect agent fills in
@@ -723,12 +726,19 @@ def _build_filters(entity: Entity, drafts: list[FilterDraft], review: Review) ->
 
 
 def _check_worth_storing(entities: list[Entity], review: Review) -> None:
+    """An entity is something people write down, not something they look at."""
     for entity in entities:
         if entity.fields and all(f.type is FieldType.MONTH for f in entity.fields):
             review.issues.append(
                 f"Entity '{entity.name}' only holds a month. People do not create months, they "
                 "choose one in a filter or in a report. Remove this entity, and give a field of "
                 "type month to the records that belong to a month."
+            )
+        written = any(f.type in TEXT_TYPES for f in entity.fields)
+        if _CALCULATED.fullmatch(entity.singular) and not written:
+            review.issues.append(
+                f"Entity '{entity.name}' is something the application works out from the other "
+                "records. Remove it: the next step designs the summaries and the charts."
             )
 
 

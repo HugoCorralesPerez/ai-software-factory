@@ -15,18 +15,17 @@ from ai_factory.agents.workbench import Workbench, question
 from ai_factory.documents.manual import Guide, GuideTask, interface_names
 from ai_factory.domain.blueprint import Blueprint
 from ai_factory.domain.errors import AgentOutputError
-from ai_factory.domain.requirements import Draft, LongText, RequirementsSpec, ShortText
+from ai_factory.domain.requirements import Draft, LongText, RequirementsSpec, Sentence, ShortText
 
 ROLE = AgentRole.DOCUMENTATION_ENGINEER
 
-Step = Annotated[str, Field(min_length=4, max_length=240)]
 _BOLD = re.compile(r"\*\*(.+?)\*\*")
 
 
 class GuideTaskDraft(Draft):
     title: ShortText
     page: str
-    steps: Annotated[list[Step], Field(min_length=1, max_length=8)]
+    steps: Annotated[list[Sentence], Field(min_length=1, max_length=8)]
 
 
 class GuideDraft(Draft):

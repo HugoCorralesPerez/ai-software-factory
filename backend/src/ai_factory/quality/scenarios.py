@@ -13,7 +13,7 @@ from pydantic import Field
 
 from ai_factory.domain import naming
 from ai_factory.domain.blueprint import Blueprint, EntityField
-from ai_factory.domain.requirements import Draft, ShortText
+from ai_factory.domain.requirements import Draft, Sentence, ShortText
 from ai_factory.quality.oracle import Scalar
 
 
@@ -49,7 +49,7 @@ class InterfaceEvidenceDraft(Draft):
 
 class ManualCheckDraft(Draft):
     criterion: ShortText
-    reason: ShortText
+    reason: Sentence
 
 
 class AcceptanceDraft(Draft):

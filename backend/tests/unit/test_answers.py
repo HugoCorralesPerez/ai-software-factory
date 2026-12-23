@@ -16,6 +16,7 @@ from ai_factory.domain.errors import (
     PermissionDeniedError,
     RunCancelledError,
 )
+from ai_factory.domain.requirements import Sentence
 from ai_factory.llm.base import ChatMessage, Completion, CompletionRequest
 from ai_factory.orchestrator.journal import RunJournal
 from ai_factory.persistence.database import Database
@@ -199,3 +200,15 @@ def test_cancelling_does_not_wait_for_the_model(journal: RunJournal) -> None:
         gateway(journal, SlowProvider([]), check_stop=check_stop).ask(prompt)
     assert time.monotonic() - started < 2
     released.set()
+
+
+def test_a_text_that_is_too_long_is_cut_and_not_rejected() -> None:
+    class Note(BaseModel):
+        text: Sentence
+
+    long = "The chart has no figures that a request can check, so somebody has to look at it. " * 5
+    text = Note(text=long).text
+    assert len(text) <= 300
+    assert text.endswith("…")
+    assert long.startswith(text[:-1])
+    assert Note(text="  Short enough.  ").text == "Short enough."

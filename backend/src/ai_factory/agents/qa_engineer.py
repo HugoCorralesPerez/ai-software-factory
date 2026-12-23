@@ -1,9 +1,6 @@
 """Quality assurance: how to prove each criterion, and who is wrong when a test fails."""
 
 import json
-from typing import Annotated
-
-from pydantic import Field
 
 from ai_factory.agents.answers import ask_structured
 from ai_factory.agents.profiles import AgentRole
@@ -223,7 +220,7 @@ def recalculate(
 class DiagnosisDraft(Draft):
     file: str
     cause: LongText
-    change: Annotated[str, Field(min_length=8, max_length=1200)]
+    change: LongText
 
 
 def diagnose(

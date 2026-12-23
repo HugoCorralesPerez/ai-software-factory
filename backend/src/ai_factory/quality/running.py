@@ -16,6 +16,15 @@ from ai_factory.workspace.tools import ProjectTools, free_port
 
 _START_SECONDS = 20
 _POLL_SECONDS = 0.1
+_EMPTY = """\
+import sqlite3, sys
+database = sqlite3.connect(sys.argv[1], timeout=5)
+tables = database.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+for (name,) in tables:
+    quoted = name.replace('"', '""')
+    database.execute(f'DELETE FROM "{quoted}"')
+database.commit()
+"""
 
 
 class DidNotStartError(FactoryError):
@@ -61,6 +70,19 @@ class RunningApplication:
     def restart(self) -> None:
         self.stop()
         self.start()
+
+    def reset(self, check_stop: StopCheck = never_stop) -> None:
+        """Forget all the data, and start again if somebody stopped it."""
+        if self._process is None or not self._process.running:
+            self.start(check_stop)
+        # Inside the sandbox too: a database file written by generated code is not to be trusted.
+        result = self._tools.python(
+            "Empty the database for the next journey",
+            ["-c", _EMPTY, self._database],
+            writable=[self._database.parent],
+        )
+        if not result.ok:
+            raise DidNotStartError(f"The database could not be emptied: {result.explain()}")
 
     def close(self) -> None:
         self.stop()

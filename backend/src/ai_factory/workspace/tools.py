@@ -6,7 +6,7 @@ deserve an exception to "generated content is only touched in isolation".
 
 import socket
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ai_factory.orchestrator.journal import RunJournal
@@ -48,15 +48,11 @@ class ProjectTools:
 
     def for_task(self, task_id: str | None) -> "ProjectTools":
         """The same tools, with their executions attributed to a task."""
-        return ProjectTools(
-            root=self.root,
-            sandbox=self.sandbox,
-            toolchain=self.toolchain,
-            limits=self.limits,
-            journal=self.journal,
-            check_stop=self.check_stop,
-            task_id=task_id,
-        )
+        return replace(self, task_id=task_id)
+
+    def at(self, root: Path) -> "ProjectTools":
+        """The same tools for a copy of the project in another folder."""
+        return replace(self, root=root)
 
     def link_dependencies(self) -> None:
         """Make the pinned packages visible to the project without copying them."""

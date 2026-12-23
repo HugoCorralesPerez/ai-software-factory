@@ -20,6 +20,7 @@ from ai_factory.quality.acceptance import Verdict, verify_criteria
 from ai_factory.quality.audit import OPINION, Audit, as_data, is_blocking
 from ai_factory.quality.failures import analyse
 from ai_factory.quality.pipeline import run_everything
+from ai_factory.quality.rehearsal import needs_scenario
 from ai_factory.quality.results import (
     SUITE_TITLES,
     Case,
@@ -29,6 +30,7 @@ from ai_factory.quality.results import (
     SuiteStatus,
 )
 from ai_factory.quality.scenario_code import acceptance_path
+from ai_factory.quality.scenarios import AcceptanceDraft
 from ai_factory.workspace.files import digest
 
 # Testing ------------------------------------------------------------------------------------------
@@ -67,8 +69,7 @@ def prepare_acceptance(ctx: RunContext) -> None:
         for requirement, draft in project.acceptance.drafts.items()
         if draft.scenarios
     )
-    if not written:
-        _forget_outdated_proofs(ctx)
+    outdated = {} if written else _outdated_proofs(ctx)
     missing = [r for r in project.requirements.functional if r.id not in project.acceptance.drafts]
     if not missing and written:
         return
@@ -77,7 +78,12 @@ def prepare_acceptance(ctx: RunContext) -> None:
     for requirement in missing:
         ctx.stop.check()
         project.acceptance.drafts[requirement.id] = qa_engineer.write_scenarios(
-            ctx.bench, project.blueprint, project.requirements, requirement, task_id=task_id
+            ctx.bench,
+            project.blueprint,
+            project.requirements,
+            requirement,
+            known=outdated.get(requirement.id),
+            task_id=task_id,
         )
         _save_acceptance(ctx, unfinished=requirement is not missing[-1])
     changes = qa_engineer.write_tests(
@@ -90,22 +96,26 @@ def prepare_acceptance(ctx: RunContext) -> None:
         journal.set_task_status(task_id, TaskStatus.COMPLETED, summary=_acceptance_summary(project))
 
 
-def _forget_outdated_proofs(ctx: RunContext) -> None:
+def _outdated_proofs(ctx: RunContext) -> dict[str, AcceptanceDraft]:
     """After a pause the platform may be a newer version, with better rules than yesterday.
 
-    What was given up is tried again too. Nothing changes once the tests are written.
+    What was given up is tried again too. Nothing changes once the tests are written. The drafts
+    leave the plan and are returned, because some of their proofs may still be good.
     """
     project = ctx.project
+    outdated: dict[str, AcceptanceDraft] = {}
     for requirement, draft in list(project.acceptance.drafts.items()):
         criteria = project.requirements.criteria_for(requirement)
         issues = qa_engineer.review_proofs(project.blueprint, draft, criteria)
         issues += [
             f"{item.criterion} had no valid test."
+            for criterion in criteria
             for item in draft.manual
-            if item.reason == qa_engineer.NO_VALID_TEST
+            if item.criterion == criterion.id
+            and (item.reason == qa_engineer.NO_VALID_TEST or needs_scenario(criterion))
         ]
         if issues:
-            del project.acceptance.drafts[requirement]
+            outdated[requirement] = project.acceptance.drafts.pop(requirement)
             ctx.journal.event(
                 "tests",
                 f"The proofs of {requirement} are written again: {issues[0]}",
@@ -113,6 +123,7 @@ def _forget_outdated_proofs(ctx: RunContext) -> None:
                 agent=AgentRole.QA_ENGINEER,
                 task_id=project.task_id("QA-1"),
             )
+    return outdated
 
 
 def _save_acceptance(ctx: RunContext, *, unfinished: bool = False) -> None:

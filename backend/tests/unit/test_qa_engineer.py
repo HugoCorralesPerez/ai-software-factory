@@ -15,7 +15,12 @@ from ai_factory.quality.acceptance import (
     verify_criteria,
 )
 from ai_factory.quality.failures import Failure
-from ai_factory.quality.rehearsal import RESTART, needs_scenario, review_acceptance
+from ai_factory.quality.rehearsal import (
+    RESTART,
+    missing_figures,
+    needs_scenario,
+    review_acceptance,
+)
 from ai_factory.quality.results import Case, CaseStatus, Report, SuiteName, SuiteResult
 from ai_factory.quality.scenario_code import compile_acceptance, locate_check, scenario_tests
 from ai_factory.quality.scenarios import (
@@ -82,7 +87,7 @@ def test_only_what_is_left_has_to_be_answered_again(database: Database, tmp_path
     bench = make_bench(database, provider, tmp_path)
     draft = qa_engineer.write_scenarios(bench, BLUEPRINT, requirements, SPENDING)
     [question] = provider.requests[1].messages
-    assert "Criterion AC-2.9 is missing" in question.content
+    assert "AC-2.9 has no proof yet" in question.content
     assert "AC-2.1" not in question.content
     assert [s.criterion for s in draft.scenarios] == ["AC-2.1"]
     assert [i.criterion for i in draft.interface] == ["AC-2.9"]
@@ -127,6 +132,44 @@ def test_an_interface_test_does_not_prove_a_figure(database: Database, tmp_path:
 def test_what_the_interface_cannot_prove(outcome: str, expected: bool) -> None:
     criterion = REQUIREMENTS.acceptance_criteria[0].model_copy(update={"then": outcome})
     assert needs_scenario(criterion) is expected
+
+
+@pytest.mark.parametrize(
+    ("outcome", "missing"),
+    [
+        ("the page shows 12.5 spent", []),
+        ("the page shows 1,200 spent", ["1200"]),
+        ("the list shows no books", ["0"]),
+        ("the book is no longer in the list", []),
+        ("the book is saved with the date 2026-03-10", []),
+    ],
+)
+def test_a_scenario_checks_the_figures_of_its_criterion(outcome: str, missing: list[str]) -> None:
+    criterion = REQUIREMENTS.acceptance_criteria[0].model_copy(update={"then": outcome})
+    issues = missing_figures(criterion, EXAMPLE.scenarios[0])
+    assert [issue.split(" expects ")[1].split(",")[0] for issue in issues] == missing
+
+
+def test_an_excuse_is_doubted_once(database: Database, tmp_path: Path) -> None:
+    requirements = REQUIREMENTS.model_copy(deep=True)
+    criterion = requirements.criteria_for(SPENDING.id)[0]
+    criterion.then = "the total of March is 12.5"
+    excuse = {"criterion": criterion.id, "reason": "It is only on the screen"}
+    said = json.dumps({"scenarios": [], "interface": [], "manual": [excuse]})
+    provider = ScriptedProvider(lambda _: said)
+    bench = make_bench(database, provider, tmp_path)
+    draft = qa_engineer.write_scenarios(bench, BLUEPRINT, requirements, SPENDING)
+    assert len(provider.requests) == 2
+    assert [m.reason for m in draft.manual] == ["It is only on the screen"]
+
+
+def test_good_proofs_are_not_asked_for_again(database: Database, tmp_path: Path) -> None:
+    known = AcceptanceDraft.model_validate_json(spending_draft())
+    provider = ScriptedProvider([])
+    bench = make_bench(database, provider, tmp_path)
+    draft = qa_engineer.write_scenarios(bench, BLUEPRINT, REQUIREMENTS, SPENDING, known=known)
+    assert draft == known
+    assert provider.requests == []
 
 
 def test_the_whole_application_proves_that_data_survives() -> None:

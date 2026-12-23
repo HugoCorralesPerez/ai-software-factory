@@ -221,7 +221,7 @@ def test_every_criterion_needs_one_kind_of_proof() -> None:
     issues = "\n".join(
         review_acceptance(BLUEPRINT, draft, ["AC-1.1", "AC-1.2", "AC-1.3"], ["shows a chart"])
     )
-    assert "Criterion AC-1.3 is missing" in issues
+    assert "AC-1.3 has no proof yet" in issues
     assert "AC-9.9 is not one of the criteria" in issues
     assert "no interface test called 'invented'" in issues
     assert [item.criterion for item in draft.manual] == ["AC-9.9"]

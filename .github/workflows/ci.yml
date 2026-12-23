@@ -77,7 +77,7 @@ jobs:
   integration:
     name: Sandbox, generated application and whole runs
     # The isolation of generated code uses the sandbox of macOS, so these tests need one.
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     defaults:
       run:

@@ -15,7 +15,7 @@ Updated on 2026-12-23. Version 0.1.0.
 | 6. QA engine | Done | Eight suites, correction loop, audit |
 | 7. Interface | Done | The eight sections, with the live state of the runs |
 | 8. End-to-end demonstration | Done | [A recorded run](docs/DEMO.md#a-recorded-run), completed and used outside the factory |
-| 9. GitHub preparation | Done | Documents, workflow and real pictures. Nothing has been published |
+| 9. GitHub preparation | Done | Documents, workflow and real pictures. Published on 2026-12-23 |
 | 10. Final audit | Done | The table below |
 
 ## Acceptance criteria
@@ -38,14 +38,14 @@ Updated on 2026-12-23. Version 0.1.0.
 | 14 | The application works on its own | Verified | `make install`, `build`, `start`, `lint` and `test` in another folder |
 | 15 | The demonstration works from end to end | Verified, with help | The run was completed, but the platform was corrected and restarted while it went on. See below |
 | 16 | The documentation is professional | Written | Whoever reads it has the last word |
-| 17 | GitHub Actions runs the checks | **Not verified** | The workflow has never run on GitHub, because nothing was published. Its commands were run here, in a clean copy, except the search for secrets, which needs Docker |
+| 17 | GitHub Actions runs the checks | **Partly verified** | Three of its four jobs pass on GitHub: backend, interface, and dependencies with the search for secrets. The fourth needs a Mac, and GitHub had none free: it was cancelled after 15 minutes in the queue, without starting. Its tests pass on the computer of the project |
 | 18 | The limitations are documented | Verified | [README](README.md#current-limitations), and the list below |
 
 ## Not verified
 
 - **A whole run without touching anything, with the final version.** The recorded one was also the test
   of the platform. Its phases have all worked with a real model, but not in one go.
-- The workflow of GitHub Actions, on GitHub.
+- The job of GitHub Actions that needs a Mac: the sandbox, the generated application and whole runs.
 - OpenAI-compatible servers and Claude: only tested against a simulated server.
 - The stops to approve the requirements and the architecture: tested with a scripted model, never used
   in a real run.
@@ -66,7 +66,7 @@ Updated on 2026-12-23. Version 0.1.0.
 
 ## Data for GitHub
 
-Nothing has been published. When it is, these are the name, the description and the topics:
+The name, the description and the topics of the repository:
 
 - **Name:** `ai-software-factory`
 - **Description:** An autonomous AI-powered software engineering platform that transforms natural

@@ -9,6 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - The search for secrets of the workflow took the made-up password of a test for a real one.
 
+### Changed
+
+- The slow tests of the workflow run on macOS 26, the version used to develop the platform.
+
 ## [0.1.0] - 2026-12-23
 
 The first version. [Release notes](docs/releases/v0.1.0.md).

@@ -20,9 +20,9 @@ def read_demo() -> schemas.DemoOut:
 
 
 @router.get("/projects")
-def list_projects(session: ReaderDep) -> list[schemas.ProjectOut]:
+def list_projects(session: ReaderDep, service: ServiceDep) -> list[schemas.ProjectOut]:
     projects = session.scalars(select(Project).order_by(Project.id.desc())).all()
-    runs = queries.run_summaries(session, limit=500)
+    runs = queries.run_summaries(session, service, limit=500)
     found = []
     for row in projects:
         project = schemas.ProjectOut.model_validate({**_columns(row), "runs": []})
@@ -40,9 +40,9 @@ def create_project(data: schemas.ProjectIn, platform: PlatformDep) -> schemas.Pr
 
 
 @router.get("/projects/{project_id}")
-def read_project(project_id: str, session: ReaderDep) -> schemas.ProjectOut:
+def read_project(project_id: str, session: ReaderDep, service: ServiceDep) -> schemas.ProjectOut:
     row = queries.get(session, Project, project_id)
-    runs = queries.run_summaries(session, Run.project_id == project_id)
+    runs = queries.run_summaries(session, service, Run.project_id == project_id)
     return schemas.ProjectOut.model_validate({**_columns(row), "runs": runs})
 
 
@@ -64,7 +64,7 @@ def start_run(
         review_architecture=data.review_architecture,
     )
     with platform.database.read() as session:
-        return queries.run_summary(session, run.id)
+        return queries.run_summary(session, service, run.id)
 
 
 def _columns(project: Project) -> dict[str, object]:

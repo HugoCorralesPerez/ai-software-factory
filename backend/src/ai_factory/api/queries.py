@@ -47,22 +47,24 @@ def get[T: Base](session: Session, model: type[T], identifier: str) -> T:
 
 
 def run_summaries(
-    session: Session, *conditions: ColumnElement[bool], limit: int = 50
+    session: Session, service: RunService, *conditions: ColumnElement[bool], limit: int = 50
 ) -> list[schemas.RunSummary]:
     """Runs, newest first, with the figures shown next to each one."""
     query = select(Run, Project.name).join(Project, Project.id == Run.project_id)
     rows = session.execute(query.where(*conditions).order_by(Run.id.desc()).limit(limit)).all()
-    return _summarise(session, [(run, name) for run, name in rows])
+    return _summarise(session, service, [(run, name) for run, name in rows])
 
 
-def run_summary(session: Session, run_id: str) -> schemas.RunSummary:
-    found = run_summaries(session, Run.id == run_id)
+def run_summary(session: Session, service: RunService, run_id: str) -> schemas.RunSummary:
+    found = run_summaries(session, service, Run.id == run_id)
     if not found:
         raise NotFoundError(f"Run {run_id} does not exist")
     return found[0]
 
 
-def _summarise(session: Session, rows: Sequence[tuple[Run, str]]) -> list[schemas.RunSummary]:
+def _summarise(
+    session: Session, service: RunService, rows: Sequence[tuple[Run, str]]
+) -> list[schemas.RunSummary]:
     ids = [run.id for run, _ in rows]
     delivered = select(Application.run_id, Application.id).where(Application.run_id.in_(ids))
     applications = {row.run_id: row.id for row in session.execute(delivered)}
@@ -71,6 +73,7 @@ def _summarise(session: Session, rows: Sequence[tuple[Run, str]]) -> list[schema
     for run, project_name in rows:
         summary = schemas.RunSummary.model_validate(run)
         summary.project_name = project_name
+        summary.active_seconds = _worked(service, run)
         summary.application_id = applications.get(run.id)
         summary.counts = counts[run.id]
         summaries.append(summary)
@@ -110,7 +113,7 @@ def _counts(session: Session, ids: list[str]) -> defaultdict[str, schemas.RunCou
 
 
 def run_detail(session: Session, service: RunService, run_id: str) -> schemas.RunDetail:
-    summary = run_summary(session, run_id)
+    summary = run_summary(session, service, run_id)
     run = get(session, Run, run_id)
     project = get(session, Project, run.project_id)
     pending = session.scalar(
@@ -142,9 +145,14 @@ def run_live(session: Session, service: RunService, run_id: str) -> schemas.RunL
         state=RunState(run.state),
         activity=RunActivity(run.activity),
         iteration=run.iteration,
-        active_seconds=service.active_seconds(run_id) or run.active_seconds,
+        active_seconds=_worked(service, run),
         progress=_progress(service, run_id),
     )
+
+
+def _worked(service: RunService, run: Run) -> float:
+    """Time of work until this moment. The record of a run that is working is a bit behind."""
+    return service.active_seconds(run.id) or run.active_seconds
 
 
 def _progress(service: RunService, run_id: str) -> schemas.ProgressOut | None:
@@ -298,22 +306,22 @@ def agent_tasks(session: Session, *conditions: ColumnElement[bool], limit: int) 
 
 
 def dashboard(session: Session, service: RunService) -> schemas.DashboardOut:
-    active = run_summaries(session, Run.activity.in_(_ACTIVE))
+    active = run_summaries(session, service, Run.activity.in_(_ACTIVE))
     writing = {p.agent for run in active if (p := service.progress(run.id))}
     busy = session.scalars(
         select(Task.agent).where(Task.status == TaskStatus.RUNNING.value).distinct()
     )
     return schemas.DashboardOut(
-        totals=_totals(session, len(active)),
+        totals=_totals(session, active),
         active=active,
-        recent=run_summaries(session, Run.activity.not_in(_ACTIVE), limit=6),
+        recent=run_summaries(session, service, Run.activity.not_in(_ACTIVE), limit=6),
         events=[schemas.EventOut.model_validate(e) for e in latest_events(session, limit=30)],
         # The platform prepares files and runs tools by itself. It is not one of the agents.
         working_agents=sorted({AgentRole(name) for name in {*writing, *busy} if name in AgentRole}),
     )
 
 
-def _totals(session: Session, active: int) -> schemas.Totals:
+def _totals(session: Session, active: list[schemas.RunSummary]) -> schemas.Totals:
     states = Counter(dict(_grouped(session, Run.state)))
     applications = Counter(dict(_grouped(session, Application.status)))
     outcomes = Counter(dict(_grouped(session, FixAttempt.outcome)))
@@ -332,7 +340,7 @@ def _totals(session: Session, active: int) -> schemas.Totals:
     return schemas.Totals(
         projects=session.scalar(select(func.count()).select_from(Project)) or 0,
         runs=states.total(),
-        active_runs=active,
+        active_runs=len(active),
         completed_runs=states[RunState.COMPLETED.value],
         failed_runs=states[RunState.FAILED.value],
         verified_applications=applications["verified"],
@@ -343,7 +351,15 @@ def _totals(session: Session, active: int) -> schemas.Totals:
         corrections_fixed=outcomes["fixed"],
         model_calls=calls,
         tokens=tokens,
-        active_seconds=session.scalar(select(func.coalesce(func.sum(Run.active_seconds), 0))) or 0,
+        active_seconds=(
+            session.scalar(
+                select(func.coalesce(func.sum(Run.active_seconds), 0)).where(
+                    Run.activity.not_in(_ACTIVE)
+                )
+            )
+            or 0
+        )
+        + sum(run.active_seconds for run in active),
     )
 
 

@@ -16,11 +16,12 @@ router = APIRouter(tags=["runs"])
 @router.get("/runs")
 def list_runs(
     session: ReaderDep,
+    service: ServiceDep,
     project_id: str | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[schemas.RunSummary]:
     conditions = [Run.project_id == project_id] if project_id else []
-    return queries.run_summaries(session, *conditions, limit=limit)
+    return queries.run_summaries(session, service, *conditions, limit=limit)
 
 
 @router.get("/runs/{run_id}")

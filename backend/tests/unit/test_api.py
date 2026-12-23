@@ -139,6 +139,25 @@ def test_the_dashboard_lists_the_agents_that_work_and_not_the_platform(
     assert client.get(f"{API}/dashboard").json()["working_agents"] == ["backend_developer"]
 
 
+def test_every_page_shows_the_time_worked_until_now(
+    client: TestClient, platform: Platform, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ended = add_run(platform.database, activity=RunActivity.FINISHED)
+    ended.set_active_time(30)
+    working = add_run(platform.database, activity=RunActivity.RUNNING)
+    working.set_active_time(5)
+    clocks = {working.run_id: 65.0}
+    monkeypatch.setattr(platform.service, "active_seconds", clocks.get)
+
+    dashboard = client.get(f"{API}/dashboard").json()
+    assert dashboard["totals"]["active_seconds"] == 95
+    assert [run["active_seconds"] for run in dashboard["active"]] == [65]
+    assert [run["active_seconds"] for run in client.get(f"{API}/runs").json()] == [65, 30]
+    for path in ("", "/live"):
+        run = client.get(f"{API}/runs/{working.run_id}{path}").json()
+        assert run["active_seconds"] == 65
+
+
 @pytest.mark.usefixtures("ends_at_planning")
 def test_the_log_is_streamed_from_where_the_browser_left_it(client: TestClient) -> None:
     project = client.post(f"{API}/projects", json=PROJECT).json()

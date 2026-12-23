@@ -80,10 +80,12 @@ The same loop is used for documents and for code:
      checking what is stored after each step. A query that joins tables without a condition is an
      error here, not a wrong total later;
    - in a page or a form, every title and label of the design has to be in the code.
-3. Correct what has one right answer without asking: imports that are missing or left over, unused
-   names.
+3. Correct what has one right answer without asking. In code: imports that are missing or left over,
+   unused names, a parenthesis closed with a brace. In documents: a requirement that is written
+   twice, a report that only repeats the list of records.
 4. If problems remain, show them to the model together with its last answer, and repeat. Each problem
-   carries the code of its line, because a model cannot count lines.
+   carries the code of its line, because a model cannot count lines, and the way to solve it when it
+   is one of the mistakes that small models repeat.
 
 The temperature rises slightly in each attempt, so that the model does not insist on the same idea.
 
@@ -113,9 +115,11 @@ flowchart TB
   left -- no --> audit
 ```
 
-- **Who is behind a failure** is worked out without a model: the stack trace, the file a checker
-  complains about, or the pages and services that the contract connects with a test. The QA Engineer
-  only chooses when several files remain.
+- **Who is behind a failure** is worked out without a model. An error raised inside a file accuses that
+  file and no other. If there is none, the suspects are the file a checker complains about, or the
+  pages and services that the contract connects with the test. The QA Engineer only chooses when
+  several files remain.
+- **The failures are read again after each correction**, because one defect often looks like several.
 - **The author receives** its file, the failure, the code of the test, the diagnosis and what was
   already tried without success.
 - **A change stays only if it is an improvement**: fewer failures, and no test that passed before

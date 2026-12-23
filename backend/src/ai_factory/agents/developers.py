@@ -14,7 +14,7 @@ from ai_factory.agents.workbench import Workbench, question
 from ai_factory.domain.blueprint import Blueprint
 from ai_factory.domain.requirements import RequirementsSpec
 from ai_factory.generator.units import FileUnit
-from ai_factory.quality.inspection import check_file, check_source, format_file
+from ai_factory.quality.inspection import check_file, check_source, format_file, with_source
 from ai_factory.quality.python_imports import add_missing_imports, modules_of
 from ai_factory.quality.tidy import exports_of, tidy
 from ai_factory.workspace.files import Change, ProjectFiles
@@ -118,15 +118,16 @@ def _produce(bench: Workbench, order: Order, purpose: str, prompt: str) -> Chang
     def check(code: str) -> list[str]:
         problems = check_source(unit, code)
         if problems:
-            return problems
+            return with_source(problems, code)
         for _ in range(_TIDY_ROUNDS):
             bench.files.write(unit.path, code, author=author)
             format_file(tools, unit)
+            checked = bench.files.read(unit.path)
             problems = check_file(tools, order.blueprint, unit)
-            code = correct(bench.files.read(unit.path), problems)
-            if not problems or code == bench.files.read(unit.path):
-                return problems
-        return problems
+            code = correct(checked, problems)
+            if not problems or code == checked:
+                break
+        return with_source(problems, checked)
 
     ask_code(
         bench.gateway,

@@ -87,5 +87,8 @@ def test_a_mistake_is_explained_to_the_author(
     write_file(bench, Order(blueprint=BLUEPRINT, requirements=REQUIREMENTS, unit=unit))
 
     assert len(provider.requests) == 2
-    assert "nombre" in provider.requests[1].messages[-1].content
+    complaint = provider.requests[1].messages[-1].content
+    assert "nombre" in complaint
+    assert "| " in complaint
+    assert "nombre: values.name.trim()," in complaint
     assert project.read(FORM) == good

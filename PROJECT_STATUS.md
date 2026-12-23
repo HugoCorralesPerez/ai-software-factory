@@ -36,20 +36,18 @@ has to be a new one**, from the beginning.
 
 ## Next steps, in order
 
-1. Show the text of each line in the problems that are sent back to a developer. The model cannot
-   count lines, so "Line 112" alone makes it correct the wrong place.
-2. Let the first run end, resume it, and look at how the correction loop behaves with a real model.
-3. Correct the minimum version of Node. React Router and jsdom need `^22.22.2 || ^24.15.0 || >=26`,
+1. Let the first run end, resume it, and look at how the correction loop behaves with a real model.
+2. Correct the minimum version of Node. React Router and jsdom need `^22.22.2 || ^24.15.0 || >=26`,
    and these places still say 22.12: both `package.json`, the `Makefile` of the template,
    `sandbox/toolchain.py` and `documents/manual.py`. The template changes, so `ai-factory setup` is
    needed again. Not during a run.
-4. Run the integration tests.
-5. New run of the demonstration, from the beginning. Unpack its package outside the factory and start
+3. Run the integration tests.
+4. New run of the demonstration, from the beginning. Unpack its package outside the factory and start
    it following its own README.
-6. Take the screenshots with `scripts/take-screenshots.py` (never executed yet), and write the results
+5. Take the screenshots with `scripts/take-screenshots.py` (never executed yet), and write the results
    in `README.md` and `docs/DEMO.md`.
-7. `CHANGELOG.md` and release notes.
-8. Check the 18 acceptance criteria one by one. Only then, the local tag `v0.1.0`.
+6. `CHANGELOG.md` and release notes.
+7. Check the 18 acceptance criteria one by one. Only then, the local tag `v0.1.0`.
 
 ## Not verified
 

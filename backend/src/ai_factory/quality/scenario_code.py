@@ -13,6 +13,7 @@ from ai_factory.quality.oracle import Scalar
 from ai_factory.quality.scenarios import CheckDraft, ScenarioDraft, StepDraft, variable
 
 _ON_ONE_RECORD = frozenset({"retrieve", "update", "delete"})
+_REFERENCE = re.compile(r"\$\w+")
 
 
 def acceptance_path(requirement_id: str) -> str:
@@ -94,9 +95,24 @@ def _test_function(blueprint: Blueprint, scenario: ScenarioDraft, name: str, sen
         _docstring(f"{scenario.criterion}. {sentence}", indent="    "),
     ]
     saved: set[str] = set()
-    for step in scenario.steps:
-        lines += _step_code(operations[step.operation], step, saved)
+    for position, step in enumerate(scenario.steps):
+        code = _step_code(operations[step.operation], step, saved)
+        saved_name = variable(step.save_as or "")
+        if not _is_used(saved_name, scenario.steps[position:]):
+            code = [line for line in code if not line.startswith(f"    {saved_name} = ")]
+        lines += code
     return "\n".join(lines)
+
+
+def _is_used(name: str, steps: list[StepDraft]) -> bool:
+    """Whether a record saved in the first of these steps is needed by its checks or by the rest."""
+    first, *later = steps
+    texts = [text for check in first.checks for text in (check.path, check.equals)]
+    for step in later:
+        texts += [step.record, *(v.value for v in step.values)]
+        texts += [text for check in step.checks for text in (check.path, check.equals)]
+    names = _REFERENCE.findall(" ".join(text for text in texts if isinstance(text, str)))
+    return name in {variable(found) for found in names}
 
 
 def _step_code(endpoint: Endpoint, step: StepDraft, saved: set[str]) -> list[str]:

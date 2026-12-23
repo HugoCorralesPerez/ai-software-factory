@@ -61,8 +61,11 @@ def analyse(blueprint: Blueprint, files: ProjectFiles, cases: Iterable[Case]) ->
 
 def _suspects(blueprint: Blueprint, files: ProjectFiles, case: Case) -> list[str]:
     written = {unit.path for unit in all_units(blueprint)}
-    traced = [path for path, _ in reversed(case.frames)]
-    candidates = [case.file, *traced, *_related(blueprint, files, case)]
+    traced = [path for path, _ in reversed(case.frames) if path in written]
+    if traced:
+        # The error was raised inside this file: there is nothing to guess.
+        return traced[:1]
+    candidates = [case.file, *_related(blueprint, files, case)]
     return list(dict.fromkeys(path for path in candidates if path in written))
 
 

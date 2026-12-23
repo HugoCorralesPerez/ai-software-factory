@@ -10,7 +10,7 @@ from ai_factory.domain.requirements import Priority, RequirementsSpec
 from ai_factory.domain.states import TaskStatus
 from ai_factory.persistence.models import Finding, Task
 from ai_factory.quality.acceptance import CriterionResult, Verdict
-from ai_factory.quality.audit import is_blocking
+from ai_factory.quality.audit import OPINION, is_blocking
 from ai_factory.quality.results import SUITE_TITLES, Report, SuiteName, SuiteStatus
 from ai_factory.workspace.files import ProjectFiles
 
@@ -89,14 +89,17 @@ def criteria_gate(requirements: RequirementsSpec, results: Sequence[CriterionRes
 def audit_gate(findings: Sequence[Finding], checks: Sequence[dict[str, str]]) -> Gate:
     blocking = [finding.title for finding in findings if is_blocking(finding)]
     missing = [c["name"] for c in checks if c["status"] == "not_run" and "model" not in c["name"]]
-    detail = f"{len(checks)} checks, {len(findings)} open findings, none of them serious"
+    opinions = sum(finding.source == OPINION for finding in findings)
+    detail = f"{len(checks)} checks, {len(findings) - opinions} minor findings"
+    if opinions:
+        detail += f"; {opinions} opinions of the model are open, for a person to judge"
     if blocking:
         detail = f"Serious findings: {'; '.join(blocking[:5])}"
     elif missing:
         detail = f"Checks that did not run: {', '.join(missing)}"
     return Gate(
         key="audit",
-        title="The audit found nothing serious",
+        title="The checks of the audit found nothing serious",
         passed=not blocking and not missing,
         detail=detail,
     )

@@ -237,7 +237,8 @@ and `make doctor`, which says what this computer has and what is missing.
 ## Usage example
 
 1. In **New project**, write the specification. A few sentences with what people must be able to do
-   work better than a long document:
+   work better than a long document. This one only shows how to write it; the one that was really
+   built is in the [demonstration](#end-to-end-demonstration):
 
    ```text
    Build an application to manage the equipment that our photography club lends to its members.

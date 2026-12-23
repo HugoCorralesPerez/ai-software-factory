@@ -145,7 +145,7 @@ A run is *completed* only if all seven pass:
 | All the planned work is verified | Every development task was confirmed by tests |
 | Every test suite ran and passed | The eight suites finished without failures |
 | The acceptance criteria are met | None fails, and each essential requirement has at least one proof |
-| The audit found nothing serious | Every check ran, and no tool found anything high or critical |
+| The checks of the audit found nothing serious | Every check ran, and no tool found anything high or critical |
 | The documentation is complete | The documents exist and their links lead somewhere |
 | Tests and contract are the original ones | The digest of each protected file is the recorded one |
 | The package works on its own | Unpacked in an empty folder, it starts, serves its interface and stores data |

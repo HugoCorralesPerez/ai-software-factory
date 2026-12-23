@@ -35,6 +35,7 @@ def client(engine: Engine) -> Iterator[TestClient]:
             yield db
 
     app.dependency_overrides[get_db] = get_test_db
-    # Without entering the lifespan, so tests never touch the real database file.
-    yield TestClient(app, raise_server_exceptions=False)
+    # Without entering the lifespan, so tests never touch the real database file. An unexpected
+    # exception makes the test fail with its own traceback.
+    yield TestClient(app)
     app.dependency_overrides.clear()

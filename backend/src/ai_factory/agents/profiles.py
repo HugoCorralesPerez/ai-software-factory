@@ -7,6 +7,9 @@ workspace on every write, whatever a model answers.
 from dataclasses import dataclass
 from enum import StrEnum
 from fnmatch import fnmatchcase
+from pathlib import Path
+
+_INSTRUCTIONS = Path(__file__).parent / "instructions"
 
 
 class AgentRole(StrEnum):
@@ -46,6 +49,11 @@ class AgentProfile:
     tools: tuple[str, ...]
     success_criteria: tuple[str, ...]
     write_scopes: tuple[str, ...] = ()
+
+    @property
+    def instructions(self) -> str:
+        """System prompt: the standing orders of the agent, the same in every task."""
+        return (_INSTRUCTIONS / f"{self.role}.md").read_text(encoding="utf-8").strip()
 
     def may_write(self, path: str) -> bool:
         return any(fnmatchcase(path, scope) for scope in self.write_scopes)

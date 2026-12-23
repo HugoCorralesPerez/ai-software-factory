@@ -55,7 +55,7 @@ def types(blueprint: Blueprint) -> str:
             f"export interface {entity.name} {{\n  id: number;\n{fields}}}"
         )
         blocks.append(
-            f"/** Data sent to create or replace {_article(entity.label.lower())}. */\n"
+            f"/** Data sent to create or replace {naming.with_article(entity.label.lower())}. */\n"
             f'export type {entity.name}Input = Omit<{entity.name}, "id">;'
         )
         if entity.filters:
@@ -163,12 +163,13 @@ def resource_client(blueprint: Blueprint, entity: Entity) -> str:
 def _lookup_hooks(entity: Entity) -> str:
     plural = naming.to_pascal(entity.resource)
     label = display_expression(entity, "item")
+    noun = naming.with_article(entity.label.lower())
     return (
-        f"/** Choices for a SelectField that points to {_article(entity.label.lower())}. */\n"
+        f"/** Choices for a SelectField that points to {noun}. */\n"
         f"export function use{entity.name}Options(): Option[] {{\n"
         f"  const {{ data = [] }} = use{plural}();\n"
         f"  return data.map((item) => ({{ value: String(item.id), label: {label} }}));\n}}\n\n"
-        f"/** Function that turns the id of {_article(entity.label.lower())} into its name. */\n"
+        f"/** Function that turns the id of {noun} into its name. */\n"
         f"export function use{entity.name}Names(): (id: number | null) => string {{\n"
         f"  const {{ data = [] }} = use{plural}();\n"
         f"  const names = new Map(data.map((item) => [item.id, {label}]));\n"
@@ -248,7 +249,3 @@ def app(blueprint: Blueprint) -> str:
         "    </AppShell>\n"
         "  );\n}\n"
     )
-
-
-def _article(text: str) -> str:
-    return f"{'an' if text[:1] in 'aeiou' else 'a'} {text}"

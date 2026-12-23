@@ -27,3 +27,6 @@ frontend/coverage/
 .DS_Store
 .idea/
 .vscode/
+
+# Type checker daemon
+.dmypy.json

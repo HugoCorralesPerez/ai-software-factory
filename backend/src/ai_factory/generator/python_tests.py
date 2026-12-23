@@ -215,6 +215,7 @@ def api_tests(blueprint: Blueprint, entity: Entity) -> str:
         for reference in entity.references
     )
     blocks.extend(_uniqueness_tests(entity))
+    blocks.extend(_order_test(entity))
     if entity.supports_delete:
         for other, field in blueprint.referencing(entity):
             imports.add(f"create_{other.singular}")
@@ -278,6 +279,27 @@ def _uniqueness_tests(entity: Entity) -> list[str]:
             f'    assert len(client.get("{entity.path}").json()) == 1\n'
         )
     return blocks
+
+
+def _order_test(entity: Entity) -> list[str]:
+    """Lists have a defined order: the most recent first, or alphabetical without dates."""
+    dated, shown = entity.date_field, entity.display_field
+    if dated is not None:
+        early, late = _RANGES[dated.type]
+        field, first, second = dated.name, late, early
+    elif shown is not None and shown.required and _free_text(shown):
+        field, first, second = shown.name, "Alpha", "Beta"
+    else:
+        return []
+    creatable = f"create_{entity.singular}"
+    return [
+        (
+            f"def test_lists_{entity.resource}_in_order(client: TestClient) -> None:\n"
+            f"    second = {creatable}(client, {field}={literal(second)})\n"
+            f"    first = {creatable}(client, {field}={literal(first)})\n"
+            f'    assert client.get("{entity.path}").json() == [first, second]\n'
+        )
+    ]
 
 
 def _filter_test(blueprint: Blueprint, entity: Entity, item: Filter) -> tuple[str, set[str]]:

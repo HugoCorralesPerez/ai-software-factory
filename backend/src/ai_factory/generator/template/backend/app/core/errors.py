@@ -54,3 +54,11 @@ def register_error_handlers(app: FastAPI) -> None:
             status_code=status.HTTP_409_CONFLICT,
             content={"detail": "This change conflicts with existing data."},
         )
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(_request: Request, _error: Exception) -> JSONResponse:
+        # The server logs the traceback; the client only learns that it was not its fault.
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={"detail": "Something went wrong on the server."},
+        )

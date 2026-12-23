@@ -4,11 +4,12 @@ They take seconds, so the author gets precise feedback while the task is still f
 does not mean the file is right; it means it is worth running the test suites.
 """
 
+import html
 import json
 import re
 
-from ai_factory.domain.blueprint import Blueprint
-from ai_factory.generator.units import FileUnit
+from ai_factory.domain.blueprint import Blueprint, WidgetKind
+from ai_factory.generator.units import FileUnit, UnitKind
 from ai_factory.quality.contracts import probe_request
 from ai_factory.sandbox.base import Execution
 from ai_factory.workspace.tools import PROBE, ProjectTools
@@ -84,9 +85,10 @@ def format_file(tools: ProjectTools, unit: FileUnit) -> None:
 
 def check_file(tools: ProjectTools, blueprint: Blueprint, unit: FileUnit) -> list[str]:
     """Compile and lint one file, and compare it with its contract."""
-    return (
-        _check_python(tools, blueprint, unit) if unit.kind.is_backend else _check_tsx(tools, unit)
-    )
+    if unit.kind.is_backend:
+        return _check_python(tools, blueprint, unit)
+    code = (tools.root / unit.path).read_text(encoding="utf-8")
+    return _check_tsx(tools, unit) + _missing_texts(blueprint, unit, code)
 
 
 def _check_python(tools: ProjectTools, blueprint: Blueprint, unit: FileUnit) -> list[str]:
@@ -125,6 +127,40 @@ def _check_tsx(tools: ProjectTools, unit: FileUnit) -> list[str]:
     problems = tsc_problems(types, path)
     lint = tools.node("Lint", "oxlint", ["--deny-warnings", "--format", "json", path])
     return problems + _oxlint_problems(lint)
+
+
+def _missing_texts(blueprint: Blueprint, unit: FileUnit, code: str) -> list[str]:
+    """Titles and labels of the design that nobody would find on the screen."""
+    written = html.unescape(code)
+    titles, labels = _designed_texts(blueprint, unit)
+    return [
+        *(
+            f'"{text}" is missing. The design has {what} with that exact title.'
+            for text, what in titles.items()
+            if not re.search(rf"[\"'`]{re.escape(text)}[\"'`]|>\s*{re.escape(text)}\s*<", written)
+        ),
+        *(
+            f'No control has label="{text}". The design has one, with that label.'
+            for text in labels
+            if not re.search(rf"\blabel\s*[=:]\s*{{?\s*[\"'`]{re.escape(text)}[\"'`]", written)
+        ),
+    ]
+
+
+def _designed_texts(blueprint: Blueprint, unit: FileUnit) -> tuple[dict[str, str], list[str]]:
+    """What has each title, and the labels of the controls."""
+    if unit.kind is UnitKind.FORM:
+        entity = blueprint.entity(unit.source)
+        return {}, [field.label for field in entity.fields] if entity else []
+    page = next(page for page in blueprint.pages if page.name == unit.source)
+    titles, labels = {page.title: "a page"}, []
+    for widget in page.widgets:
+        if widget.kind is WidgetKind.FILTERS:
+            entity = blueprint.entity(widget.source)
+            labels += [item.label for item in entity.filters] if entity else []
+        elif widget.kind is not WidgetKind.FORM:
+            titles[widget.title] = f"a {widget.kind.value.replace('_', ' ')}"
+    return titles, labels
 
 
 def tsc_problems(result: Execution, path: str) -> list[str]:

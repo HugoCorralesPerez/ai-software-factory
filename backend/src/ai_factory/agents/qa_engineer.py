@@ -165,7 +165,7 @@ def write_scenarios(
         )
     except AgentOutputError as error:
         lost = [criterion.id for criterion in _unanswered(kept, criteria)]
-        kept.manual += [ManualCheckDraft(criterion=c, reason=_NO_VALID_TEST) for c in lost]
+        kept.manual += [ManualCheckDraft(criterion=c, reason=NO_VALID_TEST) for c in lost]
         bench.journal.event(
             "tests",
             f"No valid test for {', '.join(lost)}: it will count as unverified",
@@ -193,7 +193,7 @@ def review_proofs(
     ]
 
 
-_NO_VALID_TEST = "The QA Engineer did not manage to write a valid test for it"
+NO_VALID_TEST = "The QA Engineer did not manage to write a valid test for it"
 
 
 _MOST_SCENARIOS = 6

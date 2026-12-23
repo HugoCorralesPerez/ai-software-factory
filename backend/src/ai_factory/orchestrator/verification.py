@@ -91,11 +91,20 @@ def prepare_acceptance(ctx: RunContext) -> None:
 
 
 def _forget_outdated_proofs(ctx: RunContext) -> None:
-    """After a pause the platform may be a newer version, with stricter rules than yesterday."""
+    """After a pause the platform may be a newer version, with better rules than yesterday.
+
+    What was given up is tried again too. Nothing changes once the tests are written.
+    """
     project = ctx.project
     for requirement, draft in list(project.acceptance.drafts.items()):
         criteria = project.requirements.criteria_for(requirement)
-        if issues := qa_engineer.review_proofs(project.blueprint, draft, criteria):
+        issues = qa_engineer.review_proofs(project.blueprint, draft, criteria)
+        issues += [
+            f"{item.criterion} had no valid test."
+            for item in draft.manual
+            if item.reason == qa_engineer.NO_VALID_TEST
+        ]
+        if issues:
             del project.acceptance.drafts[requirement]
             ctx.journal.event(
                 "tests",

@@ -73,11 +73,16 @@ changes it.
 The same loop is used for documents and for code:
 
 1. Ask, with an answer constrained to a schema when it is data.
-2. Check. For data: the schema and the rules of that document. For code: forbidden constructs,
-   format, linter, compiler, and a probe that imports the module and compares it with the contract.
+2. Check. For data: the schema and the rules of that document. For code, in this order:
+   - forbidden constructs, format, linter and compiler;
+   - a probe that imports the module and compares it with the contract, and calls each function of the
+     backend twice: with an empty database, and with records that it stores for that purpose. A query
+     that joins tables without a condition is an error here, not a wrong total later;
+   - in a page or a form, every title and label of the design has to be in the code.
 3. Correct what has one right answer without asking: imports that are missing or left over, unused
    names.
-4. If problems remain, show them to the model together with its last answer, and repeat.
+4. If problems remain, show them to the model together with its last answer, and repeat. Each problem
+   carries the code of its line, because a model cannot count lines.
 
 The temperature rises slightly in each attempt, so that the model does not insist on the same idea.
 

@@ -147,12 +147,14 @@ def test_code_extraction(text: str, expected: str | None) -> None:
 def test_the_only_valid_values_travel_in_the_schema() -> None:
     """Seen in a real run: "FR-1" where the identifier of a criterion was expected."""
     draft = portable_schema(AcceptanceDraft.model_json_schema())
-    schema = _with_choices(draft, {"criterion": ["AC-1.1"], "tests": ["Books: opens"], "title": []})
+    choices = {"criterion": ["AC-1.1"], "tests": ["Books: opens"], "title": []}
+    schema = _with_choices(draft, {**choices, "ManualCheckDraft.criterion": ["AC-1.2"]})
     evidence = schema["$defs"]["InterfaceEvidenceDraft"]["properties"]
     assert evidence["criterion"] == {"type": "string", "enum": ["AC-1.1"]}
     assert evidence["tests"]["items"] == {"type": "string", "enum": ["Books: opens"]}
     assert evidence["tests"]["maxItems"] == 4
     assert schema["$defs"]["ScenarioDraft"]["properties"]["title"] == {"type": "string"}
+    assert schema["$defs"]["ManualCheckDraft"]["properties"]["criterion"]["enum"] == ["AC-1.2"]
     assert draft == portable_schema(AcceptanceDraft.model_json_schema())
 
 

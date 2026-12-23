@@ -7,7 +7,7 @@ not better, when the prompt fills up with their own mistakes.
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -38,9 +38,14 @@ def ask_structured[T: BaseModel](
     question: Question,
     model: type[T],
     review: Callable[[T], list[str]] = lambda _: [],
+    choices: Mapping[str, Sequence[str]] | None = None,
 ) -> T:
-    """An answer that is valid JSON, matches ``model`` and passes ``review``."""
-    schema = portable_schema(model.model_json_schema())
+    """An answer that is valid JSON, matches ``model`` and passes ``review``.
+
+    ``choices`` are the only values that some fields may have in this question. They travel in the
+    schema, so a model that follows it cannot write anything else.
+    """
+    schema = _with_choices(portable_schema(model.model_json_schema()), choices or {})
     answers: list[T] = []
 
     def check(text: str) -> list[str]:
@@ -55,7 +60,10 @@ def ask_structured[T: BaseModel](
         agent=question.agent,
         purpose=question.purpose,
         system=question.system,
-        prompt=f"{question.prompt}\n\nAnswer with JSON of this shape:\n{outline(model)}",
+        prompt=(
+            f"{question.prompt}\n\nAnswer with JSON of this shape, in a single line without "
+            f"indentation:\n{outline(model)}"
+        ),
         max_output_tokens=question.max_output_tokens,
         task_id=question.task_id,
     )
@@ -67,6 +75,21 @@ def ask_structured[T: BaseModel](
         error.last_answer = answers[-1] if answers else None
         raise
     return answers[-1]
+
+
+def _with_choices(node: Any, choices: Mapping[str, Sequence[str]]) -> Any:
+    if isinstance(node, list):
+        return [_with_choices(item, choices) for item in node]
+    if not isinstance(node, dict):
+        return node
+    changed = {key: _with_choices(value, choices) for key, value in node.items()}
+    properties = changed.get("properties")
+    if isinstance(properties, dict):
+        for name in properties.keys() & {name for name, values in choices.items() if values}:
+            only = {"type": "string", "enum": list(choices[name])}
+            is_list = properties[name].get("type") == "array"
+            properties[name] = {**properties[name], "items": only} if is_list else only
+    return changed
 
 
 def ask_code(gateway: ModelGateway, question: Question, check: Callable[[str], list[str]]) -> str:

@@ -118,7 +118,9 @@ def _question(blueprint: Blueprint, requirements: RequirementsSpec, work: list[P
 
 NOTES_GUIDE = """\
 Write the notes of every task: in one or two sentences, what is easy to get wrong in it. Name the \
-exact fields and values above. The design is closed: notes never add fields, reports or pages."""
+exact fields and values above. The design is closed: notes never add fields, reports or pages. \
+Texts are trimmed, and empty texts, duplicates and the deletion of records in use are rejected \
+already: no note asks for that."""
 
 
 def review_notes(draft: PlanDraft, work: list[PlannedTask]) -> list[str]:

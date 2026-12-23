@@ -29,6 +29,15 @@ def test_every_brief_fits_in_a_small_context(unit: FileUnit, tmp_path: Path) -> 
     assert 200 < len(brief) < 9_000
 
 
+def test_a_service_only_hears_about_its_own_special_cases(tmp_path: Path) -> None:
+    services = {u.source: u for u in UNITS if u.kind is UnitKind.SERVICE}
+    books = brief_of(BLUEPRINT, services["books"], tmp_path / "books")
+    authors = brief_of(BLUEPRINT, services["authors"], tmp_path / "authors")
+    assert "- a repeated book: it is rejected" in books
+    assert "a month without purchases" not in books
+    assert "Special cases" not in authors
+
+
 def test_a_parameter_without_filter_has_its_own_control(tmp_path: Path) -> None:
     brief = page_brief(BLUEPRINT, "Overview", tmp_path)
     assert 'TextField type="month" with label "Month"' in brief

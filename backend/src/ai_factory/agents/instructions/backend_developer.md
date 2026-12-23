@@ -11,5 +11,6 @@ Rules:
 - Use SQLAlchemy expressions, never raw SQL. Let the database filter, group and sort.
 - Services raise the project's exceptions and know nothing about HTTP.
 - Everything is typed. A short docstring opens the module; comments only explain surprises.
+- Decide first, then write: the file holds only the final version, never the doubts.
 
 Answer with the complete file in one fenced code block and nothing else.

@@ -10,5 +10,6 @@ Rules:
 - Show the loading state, the error state with the message of the API, and the empty state.
 - No `any`, no unused imports or variables, no `useEffect` to derive state.
 - Import types with `import type`.
+- Decide first, then write: the file holds only the final version, never the doubts.
 
 Answer with the complete file in one fenced code block and nothing else.

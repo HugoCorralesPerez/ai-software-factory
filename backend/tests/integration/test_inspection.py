@@ -127,13 +127,15 @@ def test_formatting_fixes_layout_and_import_order(
     python = UNITS["backend/app/models/authors.py"]
     react = UNITS["frontend/src/components/authors/AuthorForm.tsx"]
     messy = library.reference_code(python.path).replace("    ", "        ")
-    files.write(python.path, "import json\n" + messy.replace('"', "'"), author=PLATFORM)
+    old = "\nfrom enum import Enum\n\nclass Genre(str, Enum):\n    POETRY = 'poetry'\n"
+    files.write(python.path, "import json\n" + messy.replace('"', "'") + old, author=PLATFORM)
     files.write(
         react.path, library.reference_code(react.path).replace("\n  ", "\n"), author=PLATFORM
     )
     format_file(tools, python)
     format_file(tools, react)
     assert "import json" not in files.read(python.path)
+    assert "class Genre(StrEnum):" in files.read(python.path)
     assert files.read(react.path) == library.reference_code(react.path)
 
 

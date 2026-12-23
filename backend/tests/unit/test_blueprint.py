@@ -1,0 +1,217 @@
+"""Turning an architect's draft into a blueprint: what is normalised and what is sent back."""
+
+from typing import Any
+
+import pytest
+
+from ai_factory.domain.blueprint import (
+    Blueprint,
+    DataModelDraft,
+    DecisionDraft,
+    EntityDraft,
+    FieldDraft,
+    FieldType,
+    FilterDraft,
+    InterfaceDraft,
+    PageDraft,
+    ReportDraft,
+    ReportFieldDraft,
+    ReportsDraft,
+    Review,
+    WidgetDraft,
+    build_entities,
+    build_pages,
+    build_reports,
+)
+
+
+def field(name: str, type_: str = "string", **overrides: Any) -> FieldDraft:
+    values: dict[str, Any] = {
+        "name": name,
+        "type": type_,
+        "required": True,
+        "unique": False,
+        "description": f"The {name}",
+        "enum_values": [],
+        "references": None,
+        "minimum": None,
+        "maximum": None,
+        "max_length": None,
+    }
+    return FieldDraft(**(values | overrides))
+
+
+def entity(name: str, *fields: FieldDraft, **overrides: Any) -> EntityDraft:
+    values: dict[str, Any] = {
+        "name": name,
+        "description": f"A {name}",
+        "fields": list(fields),
+        "unique_together": [],
+        "operations": ["create", "update", "delete"],
+        "filters": [],
+    }
+    return EntityDraft(**(values | overrides))
+
+
+def review_entities(*entities: EntityDraft) -> tuple[list[Any], Review]:
+    review = Review()
+    return build_entities(DataModelDraft(entities=list(entities)), review), review
+
+
+def test_names_are_normalised_and_system_fields_dropped() -> None:
+    entities, review = review_entities(
+        entity("Categories", field("id", "integer"), field("Display Name"), field("created_at"))
+    )
+    assert review.ok
+    assert entities[0].name == "Category"
+    assert entities[0].resource == "categories"
+    assert [f.name for f in entities[0].fields] == ["display_name"]
+    assert len(review.notes) == 2
+
+
+def test_references_are_resolved_and_ordered() -> None:
+    entities, review = review_entities(
+        entity(
+            "Transaction",
+            field("amount", "decimal"),
+            field("category", "reference", references="categories"),
+        ),
+        entity("Category", field("name")),
+    )
+    assert review.ok
+    reference = entities[0].field("category_id")
+    assert reference is not None
+    assert reference.references == "Category"
+    blueprint = Blueprint(app_name="App", slug="app", summary="An app", entities=entities)
+    assert [e.name for e in blueprint.creation_order] == ["Category", "Transaction"]
+    assert blueprint.referencing(entities[1])[0][0].name == "Transaction"
+
+
+def test_an_integer_that_is_really_a_reference_becomes_one() -> None:
+    entities, _ = review_entities(
+        entity("Category", field("name")),
+        entity("Transaction", field("amount", "decimal"), field("category_id", "integer")),
+    )
+    category_id = entities[1].field("category_id")
+    assert category_id is not None
+    assert category_id.type is FieldType.REFERENCE
+
+
+@pytest.mark.parametrize(
+    ("bad", "fragment"),
+    [
+        (field("owner_id", "reference", references="User"), "must be one of the entities"),
+        (field("kind", "enum", enum_values=["only"]), "at least two"),
+        (field("class"), "not a usable field name"),
+        (field("amount", "decimal", minimum=10, maximum=1), "minimum"),
+    ],
+)
+def test_problems_only_the_author_can_solve_are_reported(bad: FieldDraft, fragment: str) -> None:
+    _, review = review_entities(entity("Thing", field("name"), bad))
+    assert any(fragment in issue for issue in review.issues)
+
+
+def test_circular_references_are_rejected() -> None:
+    _, review = review_entities(
+        entity("Author", field("name"), field("book", "reference", references="Book")),
+        entity("Book", field("title"), field("author", "reference", references="Author")),
+    )
+    assert any("circle" in issue for issue in review.issues)
+
+
+def test_filters_match_the_field_type() -> None:
+    entities, review = review_entities(
+        entity(
+            "Expense",
+            field("note"),
+            field("spent_on", "date"),
+            filters=[
+                FilterDraft(field="spent_on", match="from"),
+                FilterDraft(field="spent_on", match="to"),
+                FilterDraft(field="note", match="from"),
+                FilterDraft(field="missing", match="equals"),
+            ],
+        )
+    )
+    assert [f.param for f in entities[0].filters] == ["spent_on_from", "spent_on_to", "note"]
+    assert any("missing" in issue for issue in review.issues)
+
+
+def test_endpoints_follow_the_supported_operations() -> None:
+    entities, _ = review_entities(entity("Tag", field("name"), operations=["create"]))
+    blueprint = Blueprint(app_name="App", slug="app", summary="An app", entities=entities)
+    assert [(e.method, e.path, e.status) for e in blueprint.endpoints] == [
+        ("GET", "/api/tags", 200),
+        ("GET", "/api/tags/{tag_id}", 200),
+        ("POST", "/api/tags", 201),
+    ]
+
+
+def summary_report(name: str = "Monthly Summary") -> ReportDraft:
+    return ReportDraft(
+        name=name,
+        description="Totals for one month",
+        params=[],
+        fields=[ReportFieldDraft(name="total", type="decimal", description="Sum", item_fields=[])],
+    )
+
+
+def widget(kind: str, source: str) -> WidgetDraft:
+    return WidgetDraft(kind=kind, title=f"{source} {kind}", source=source, description="Shows it")
+
+
+def page(name: str, route: str, *widgets: WidgetDraft) -> PageDraft:
+    return PageDraft(
+        name=name, route=route, title=name, purpose="Lets people work", widgets=list(widgets)
+    )
+
+
+def interface(*pages: PageDraft) -> InterfaceDraft:
+    return InterfaceDraft(
+        overview="A small web application",
+        pages=list(pages),
+        decisions=[
+            DecisionDraft(title="Storage", decision="Use SQLite", rationale="Single user app")
+        ],
+        risks=[],
+    )
+
+
+def test_reports_and_pages_are_cross_checked() -> None:
+    entities, _ = review_entities(entity("Expense", field("note")))
+    review = Review()
+    reports = build_reports(ReportsDraft(reports=[summary_report()]), entities, review)
+    assert reports[0].path == "/api/reports/monthly-summary"
+
+    pages = build_pages(
+        interface(
+            page("Dashboard", "/", widget("stat", "monthly_summary")),
+            page("ExpensesPage", "/expenses", widget("form", "Expense")),
+        ),
+        entities,
+        reports,
+        review,
+    )
+    assert review.ok, review.issues
+    assert [p.component for p in pages] == ["DashboardPage", "ExpensesPage"]
+    assert pages[1].managed_resource == "expenses"
+    # A form without its table would leave created records invisible.
+    assert "table" in [w.kind.value for w in pages[1].widgets]
+
+
+def test_uncovered_resources_and_reports_are_sent_back() -> None:
+    entities, _ = review_entities(entity("Expense", field("note")))
+    review = Review()
+    reports = build_reports(ReportsDraft(reports=[summary_report()]), entities, review)
+    build_pages(
+        interface(page("Home", "/", widget("table", "expenses"))), entities, reports, review
+    )
+    assert any("No page manages 'expenses'" in issue for issue in review.issues)
+    assert any("not shown on any page" in issue for issue in review.issues)
+
+
+def test_charts_need_a_report_behind_them() -> None:
+    entities, _ = review_entities(entity("Expense", field("note")))
+    review = Review()
+    build_pages(interface(page("Home", "/", widget("bar_chart", "expenses"))), entities, [], review)
+    assert any("must take its data from a report" in issue for issue in review.issues)

@@ -67,9 +67,9 @@ ignore = [
 max-complexity = 12
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106", "S108", "ARG", "PLC0415", "PLR0915", "S311"]
+"tests/**" = ["S101", "S105", "S106", "S108", "ARG", "E501", "PLC0415", "PLR0915", "PLR0917", "S311"]
 "src/ai_factory/cli.py" = ["T201"]
-"migrations/**" = ["ERA001", "N999"]
+"src/ai_factory/persistence/migrations/**" = ["ERA001", "N999", "PLR0915"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["ai_factory"]
@@ -84,7 +84,8 @@ plugins = ["pydantic.mypy"]
 exclude = ["generator/template", "generator/reference"]
 
 [[tool.mypy.overrides]]
-module = ["anthropic.*"]
+# Optional dependency, and the generated application as seen from the probe.
+module = ["anthropic.*", "app.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

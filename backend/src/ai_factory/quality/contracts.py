@@ -1,0 +1,141 @@
+"""What the blueprint demands from each backend module, in the terms the probe understands."""
+
+from typing import Any
+
+from ai_factory.domain.blueprint import Blueprint, Entity, FieldType, Report
+from ai_factory.generator.samples import SAMPLE_DATE, SAMPLE_MONTH, UNKNOWN_ID, sample_record
+from ai_factory.generator.units import FileUnit, UnitKind
+
+
+def probe_request(blueprint: Blueprint, unit: FileUnit) -> dict[str, Any]:
+    module = unit.path.removeprefix("backend/").removesuffix(".py").replace("/", ".")
+    if unit.kind is UnitKind.REPORT:
+        report = blueprint.report(unit.source)
+        if report is None:
+            raise ValueError(unit.source)
+        return {"module": module, **_report_contract(blueprint, report)}
+    entity = blueprint.entity(unit.source)
+    if entity is None:
+        raise ValueError(unit.source)
+    contract = {
+        UnitKind.MODEL: _model_contract,
+        UnitKind.SCHEMAS: _schemas_contract,
+        UnitKind.SERVICE: _service_contract,
+    }[unit.kind]
+    return {"module": module, **contract(blueprint, entity)}
+
+
+def _model_contract(blueprint: Blueprint, entity: Entity) -> dict[str, Any]:
+    columns: dict[str, dict[str, Any]] = {}
+    for field in entity.fields:
+        target = blueprint.entity(field.references) if field.references else None
+        columns[field.name] = {
+            "nullable": not field.required,
+            "unique": field.unique,
+            "target": f"{target.resource}.id" if target else None,
+        }
+    return {
+        "check": "model",
+        "preload": [],
+        "class": entity.name,
+        "table": entity.resource,
+        "columns": columns,
+        "unique_together": entity.unique_together,
+    }
+
+
+def _schemas_contract(_blueprint: Blueprint, entity: Entity) -> dict[str, Any]:
+    classes = [f"{entity.name}Create"]
+    if entity.supports_update:
+        classes.append(f"{entity.name}Update")
+    return {
+        "check": "schemas",
+        "preload": [],
+        "classes": [*classes, f"{entity.name}Read"],
+        "fields": {field.name: field.required for field in entity.fields},
+        "valid": sample_record(entity),
+    }
+
+
+def _service_contract(blueprint: Blueprint, entity: Entity) -> dict[str, Any]:
+    singular, resource = entity.singular, entity.resource
+    filters = [item.param for item in entity.filters]
+    functions = {
+        f"list_{resource}": {"positional": 1, "keywords": filters},
+        f"get_{singular}": {"positional": 2, "keywords": []},
+    }
+    if entity.supports_create:
+        functions[f"create_{singular}"] = {"positional": 2, "keywords": []}
+    if entity.supports_update:
+        functions[f"update_{singular}"] = {"positional": 3, "keywords": []}
+    calls = [
+        _call(f"list_{resource}", expect="empty_list"),
+        _call(f"get_{singular}", UNKNOWN_ID, expect="not_found"),
+    ]
+    if filters:
+        everything = {item.param: _filter_value(entity, item.field) for item in entity.filters}
+        calls.insert(1, _call(f"list_{resource}", expect="empty_list", keywords=everything))
+    if entity.supports_delete:
+        functions[f"delete_{singular}"] = {"positional": 2, "keywords": []}
+        calls.append(_call(f"delete_{singular}", UNKNOWN_ID, expect="not_found"))
+    return {
+        "check": "functions",
+        "preload": [f"app.models.{e.resource}" for e in _with_references(blueprint, entity)],
+        "functions": functions,
+        "calls": calls,
+    }
+
+
+def _report_contract(blueprint: Blueprint, report: Report) -> dict[str, Any]:
+    name = f"get_{report.name}"
+    values = {"month": SAMPLE_MONTH, "date": _date(SAMPLE_DATE), "integer": 1, "string": "sample"}
+    required = {p.name: values[p.type] for p in report.params if p.required}
+    every = {p.name: values[p.type] for p in report.params}
+    calls = [_call(name, expect=report.schema_name, keywords=required)]
+    if every != required:
+        calls.append(_call(name, expect=report.schema_name, keywords=every))
+    return {
+        "check": "functions",
+        "preload": [f"app.models.{e.resource}" for e in blueprint.creation_order],
+        "functions": {name: {"positional": 1, "keywords": [p.name for p in report.params]}},
+        "calls": calls,
+    }
+
+
+def _call(
+    function: str, *args: int, expect: str, keywords: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    return {
+        "function": function,
+        "args": list(args),
+        "keywords": keywords or {},
+        "expect": expect,
+    }
+
+
+def _date(value: str) -> dict[str, str]:
+    """JSON has no dates; the probe rebuilds them."""
+    return {"type": "date", "value": value}
+
+
+def _filter_value(entity: Entity, field_name: str) -> Any:
+    field = entity.field(field_name)
+    value = sample_record(entity)[field_name]
+    if field is None:
+        return value
+    if field.type is FieldType.DATE:
+        return _date(str(value))
+    if field.type is FieldType.DATETIME:
+        return {"type": "datetime", "value": value}
+    if field.type is FieldType.DECIMAL:
+        return {"type": "decimal", "value": str(value)}
+    return value
+
+
+def _with_references(blueprint: Blueprint, entity: Entity) -> list[Entity]:
+    """The entity and everything it points to, directly or not, dependencies first."""
+    wanted = {entity.name}
+    for candidate in reversed(blueprint.creation_order):
+        if candidate.name in wanted:
+            wanted |= {f.references for f in candidate.references if f.references}
+    return [e for e in blueprint.creation_order if e.name in wanted]

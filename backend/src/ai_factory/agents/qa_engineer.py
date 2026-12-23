@@ -116,65 +116,83 @@ def write_scenarios(
 ) -> AcceptanceDraft:
     """Proofs for the criteria of one requirement. What cannot be proved is left unverified.
 
-    A valid proof is kept even if the rest of the answer is not, so the model only has to correct
-    what is left.
+    An answer is good when it settles some criterion. The next question is only about the others.
     """
     criteria = requirements.criteria_for(requirement.id)
-    ids = [criterion.id for criterion in criteria]
-    tests = list(interface_tests(blueprint))
-    prompt = "\n\n".join(
-        [
-            f"{requirement.id} {requirement.title}: {requirement.description}",
-            "Criteria:\n"
-            + "\n".join(
-                f"{c.id}{' [scenario]' if needs_scenario(c) else ''} {c.sentence}" for c in criteria
-            ),
-            f"The application stores and answers this:\n{describe_operations(blueprint)}",
-            "Interface tests that exist:\n" + "\n".join(f"- {name}" for name in tests),
-            _GUIDE,
-            f"Example of another application, a library:\n{json.dumps(EXAMPLE)}",
-            f"Answer for every criterion of {requirement.id}: {', '.join(ids)}.",
-        ]
-    )
     kept = AcceptanceDraft(scenarios=[], interface=[], manual=[])
+    problems: list[str] = []
+    left = criteria
+    while left:
+        asked = left
 
-    def review(draft: AcceptanceDraft) -> list[str]:
-        left = _keep_valid(blueprint, kept, draft, criteria)
-        return review_proofs(blueprint, _without(draft, criteria, left), left) if left else []
+        def review(draft: AcceptanceDraft, asked: list[AcceptanceCriterion] = asked) -> list[str]:
+            pending = _keep_valid(blueprint, kept, draft, criteria)
+            problems[:] = review_proofs(blueprint, _about(draft, pending), pending)
+            return problems if len(pending) == len(asked) else []
 
-    try:
-        ask_structured(
-            bench.gateway,
-            question(
-                ROLE,
-                f"Acceptance scenarios of {requirement.id}",
-                prompt,
+        try:
+            ask_structured(
+                bench.gateway,
+                question(
+                    ROLE,
+                    f"Acceptance scenarios of {requirement.id}",
+                    _question(blueprint, requirement, asked, problems),
+                    task_id=task_id,
+                    max_output_tokens=6000,
+                ),
+                AcceptanceDraft,
+                review,
+                choices=_valid_values(blueprint, asked),
+            )
+        except AgentOutputError as error:
+            lost = [criterion.id for criterion in asked]
+            kept.manual += [ManualCheckDraft(criterion=c, reason=NO_VALID_TEST) for c in lost]
+            bench.journal.event(
+                "tests",
+                f"No valid test for {', '.join(lost)}: it will count as unverified",
+                level="warning",
+                agent=ROLE,
                 task_id=task_id,
-                max_output_tokens=6000,
-            ),
-            AcceptanceDraft,
-            review,
-            choices={
-                "criterion": ids,
-                "InterfaceEvidenceDraft.criterion": [
-                    c.id for c in criteria if not needs_scenario(c)
-                ],
-                "tests": tests,
-                "operation": [endpoint.operation for endpoint in blueprint.endpoints],
-            },
-        )
-    except AgentOutputError as error:
-        lost = [criterion.id for criterion in _unanswered(kept, criteria)]
-        kept.manual += [ManualCheckDraft(criterion=c, reason=NO_VALID_TEST) for c in lost]
-        bench.journal.event(
-            "tests",
-            f"No valid test for {', '.join(lost)}: it will count as unverified",
-            level="warning",
-            agent=ROLE,
-            task_id=task_id,
-            data={"issues": error.issues[:10]},
-        )
+                data={"issues": error.issues[:10]},
+            )
+        left = _unanswered(kept, criteria)
     return kept
+
+
+def _question(
+    blueprint: Blueprint,
+    requirement: FunctionalRequirement,
+    criteria: list[AcceptanceCriterion],
+    problems: list[str],
+) -> str:
+    listed = "\n".join(
+        f"{c.id}{' [scenario]' if needs_scenario(c) else ''} {c.sentence}" for c in criteria
+    )
+    tests = "\n".join(f"- {name}" for name in interface_tests(blueprint))
+    parts = [
+        f"{requirement.id} {requirement.title}: {requirement.description}",
+        f"Criteria:\n{listed}",
+        f"The application stores and answers this:\n{describe_operations(blueprint)}",
+        f"Interface tests that exist:\n{tests}",
+        _GUIDE,
+        f"Example of another application, a library:\n{json.dumps(EXAMPLE)}",
+    ]
+    if problems:
+        listed = "\n".join(f"- {problem}" for problem in problems[:8])
+        parts.append(f"A previous answer had these problems:\n{listed}")
+    parts.append(f"Answer for every criterion: {', '.join(c.id for c in criteria)}.")
+    return "\n\n".join(parts)
+
+
+def _valid_values(
+    blueprint: Blueprint, criteria: list[AcceptanceCriterion]
+) -> dict[str, list[str]]:
+    return {
+        "criterion": [c.id for c in criteria],
+        "InterfaceEvidenceDraft.criterion": [c.id for c in criteria if not needs_scenario(c)],
+        "tests": list(interface_tests(blueprint)),
+        "operation": [endpoint.operation for endpoint in blueprint.endpoints],
+    }
 
 
 def review_proofs(
@@ -232,15 +250,13 @@ def _unanswered(
     return [criterion for criterion in criteria if criterion.id not in answered]
 
 
-def _without(
-    draft: AcceptanceDraft, criteria: list[AcceptanceCriterion], left: list[AcceptanceCriterion]
-) -> AcceptanceDraft:
-    """The answer without the criteria that are settled already."""
-    settled = {c.id for c in criteria} - {c.id for c in left}
+def _about(draft: AcceptanceDraft, criteria: list[AcceptanceCriterion]) -> AcceptanceDraft:
+    """The part of an answer that deals with these criteria."""
+    ids = {criterion.id for criterion in criteria}
     return AcceptanceDraft(
-        scenarios=[s for s in draft.scenarios if s.criterion not in settled],
-        interface=[i for i in draft.interface if i.criterion not in settled],
-        manual=[m for m in draft.manual if m.criterion not in settled],
+        scenarios=[s for s in draft.scenarios if s.criterion in ids],
+        interface=[i for i in draft.interface if i.criterion in ids],
+        manual=[m for m in draft.manual if m.criterion in ids],
     )
 
 

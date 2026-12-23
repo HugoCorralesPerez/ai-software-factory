@@ -1,0 +1,110 @@
+{
+  "app_name": "Library Desk",
+  "slug": "library-desk",
+  "summary": "Keeps track of the books a small library owns and what it spends on them.",
+  "overview": "A single web application: a FastAPI backend that owns the data and a React frontend.",
+  "currency": "EUR",
+  "entities": [
+    {
+      "name": "Author",
+      "description": "Person who wrote one or more books",
+      "fields": [
+        {"name": "name", "type": "string", "required": true, "unique": true, "description": "Full name", "max_length": 120},
+        {"name": "country", "type": "string", "required": false, "description": "Country of origin", "max_length": 60}
+      ],
+      "operations": ["create", "update", "delete"],
+      "filters": []
+    },
+    {
+      "name": "Book",
+      "description": "A book owned by the library",
+      "fields": [
+        {"name": "title", "type": "string", "required": true, "description": "Title on the cover", "max_length": 160},
+        {"name": "status", "type": "enum", "required": true, "description": "Where the book is", "enum_values": ["available", "borrowed", "lost"]},
+        {"name": "price", "type": "decimal", "required": true, "description": "Price paid for it", "minimum": 0},
+        {"name": "acquired_on", "type": "date", "required": true, "description": "Day it was bought"},
+        {"name": "notes", "type": "text", "required": false, "description": "Free notes", "max_length": 2000},
+        {"name": "author_id", "type": "reference", "required": true, "description": "Who wrote it", "references": "Author"}
+      ],
+      "unique_together": ["title", "author_id"],
+      "operations": ["create", "update", "delete"],
+      "filters": [
+        {"field": "status", "match": "equals"},
+        {"field": "author_id", "match": "equals"},
+        {"field": "acquired_on", "match": "from"},
+        {"field": "acquired_on", "match": "to"},
+        {"field": "title", "match": "contains"}
+      ]
+    }
+  ],
+  "reports": [
+    {
+      "name": "monthly_acquisitions",
+      "description": "Books bought in one month: how many, how much was spent in total and the same figures for each author, most expensive first. Months without purchases return zeros and an empty list.",
+      "params": [
+        {"name": "month", "type": "month", "required": true, "description": "Month to report on"}
+      ],
+      "fields": [
+        {"name": "month", "type": "month", "description": "Month requested"},
+        {"name": "book_count", "type": "integer", "description": "Books bought in the month"},
+        {"name": "total_spent", "type": "decimal", "description": "Sum of their prices"},
+        {
+          "name": "by_author", "type": "list", "description": "The same figures for each author",
+          "item_fields": [
+            {"name": "author", "type": "string", "description": "Name of the author"},
+            {"name": "book_count", "type": "integer", "description": "Books by this author"},
+            {"name": "total_spent", "type": "decimal", "description": "Spent on this author"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "collection_value",
+      "description": "Size and value of the whole collection. Lost books are not counted.",
+      "params": [],
+      "fields": [
+        {"name": "book_count", "type": "integer", "description": "Books that are not lost"},
+        {"name": "total_value", "type": "decimal", "description": "Sum of their prices"}
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "Overview",
+      "route": "/",
+      "title": "Overview",
+      "purpose": "See at a glance how large the collection is and what was bought in a month.",
+      "widgets": [
+        {"kind": "stat", "title": "Books in the collection", "source": "collection_value", "description": "Number of books that are not lost"},
+        {"kind": "stat", "title": "Collection value", "source": "collection_value", "description": "Total value"},
+        {"kind": "stat", "title": "Spent this month", "source": "monthly_acquisitions", "description": "Total spent in the selected month"},
+        {"kind": "bar_chart", "title": "Spending by author", "source": "monthly_acquisitions", "description": "Total spent on each author in the selected month"}
+      ]
+    },
+    {
+      "name": "Books",
+      "route": "/books",
+      "title": "Books",
+      "purpose": "Register books, find them with filters, and correct or remove them.",
+      "widgets": [
+        {"kind": "filters", "title": "Filter books", "source": "books", "description": "By status, author, date and title"},
+        {"kind": "table", "title": "Books", "source": "books", "description": "All books with edit and delete actions"},
+        {"kind": "form", "title": "Book details", "source": "books", "description": "Create or edit a book"}
+      ]
+    },
+    {
+      "name": "Authors",
+      "route": "/authors",
+      "title": "Authors",
+      "purpose": "Maintain the list of authors that books refer to.",
+      "widgets": [
+        {"kind": "table", "title": "Authors", "source": "authors", "description": "All authors with edit and delete actions"},
+        {"kind": "form", "title": "Author details", "source": "authors", "description": "Create or edit an author"}
+      ]
+    }
+  ],
+  "decisions": [
+    {"title": "Storage", "decision": "SQLite through SQLAlchemy", "rationale": "One user and one machine do not justify a database server."}
+  ],
+  "risks": []
+}

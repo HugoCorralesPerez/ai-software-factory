@@ -78,6 +78,8 @@ def repair_file(bench: Workbench, order: Order, repair: Repair) -> Change | None
         for name in repair.related
         if name != path and bench.files.exists(name)
     )
+    # A rule can name the line, when a test only sees that the result is wrong.
+    known = "\n".join(f"- {text}" for text in check_file(bench.tools, order.blueprint, order.unit))
     prompt = "\n\n".join(
         part
         for part in (
@@ -87,6 +89,7 @@ def repair_file(bench: Workbench, order: Order, repair: Repair) -> Change | None
             f"Related files, for reference:\n\n{related}" if related else "",
             f"Current content of {path}:\n```{language}\n{bench.files.read(path)}```",
             f"What fails:\n{repair.failures}",
+            f"What the checks say about the current file:\n{known}" if known else "",
             f"Diagnosis:\n{repair.diagnosis}" if repair.diagnosis else "",
             (
                 "Correct the cause in this file. Keep everything that already works: names, "

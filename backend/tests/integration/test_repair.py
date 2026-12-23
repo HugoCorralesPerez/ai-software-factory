@@ -116,6 +116,21 @@ def test_a_problem_only_a_browser_can_see(make_lab: Callable[..., Lab]) -> None:
     assert lab.bench.journal.fix_attempts()[0].outcome == "fixed"
 
 
+def test_the_author_is_told_what_the_rules_say(make_lab: Callable[..., Lab]) -> None:
+    """Seen in a real run: the browser said 'Invalid Date' and nobody saw where it came from."""
+    lab = make_lab()
+    page = "frontend/src/pages/BooksPage.tsx"
+    good = lab.bench.files.read(page)
+    wrong = good.replace("formatDate", "formatMonth")
+    lab.bench.files.write(page, wrong, author=PLATFORM)
+    lab.provider.will_answer(fenced(good))
+    result = repair_round(
+        lab.bench, lab.project, lab.test_everything(), iteration=1, attempts_allowed=1
+    )
+    assert result.report.failures == []
+    assert "'acquired_on' is a day" in lab.provider.requests[-1].messages[0].content
+
+
 def test_a_correction_that_breaks_something_else_is_undone(make_lab: Callable[..., Lab]) -> None:
     lab = make_lab()
     good = lab.spoil(SERVICE, "order_by(Author.name)", "order_by(Author.id)")

@@ -756,11 +756,14 @@ def _check_reference_cycles(entities: list[Entity], review: Review) -> None:
 
 
 def build_reports(draft: ReportsDraft, entities: list[Entity], review: Review) -> list[Report]:
-    resources = {e.resource for e in entities} | {e.singular for e in entities}
     reports: list[Report] = []
     for item in draft.reports:
         name = naming.to_snake(item.name)
-        if name in resources:
+        entity = next((e for e in entities if name in {e.resource, e.singular}), None)
+        if entity is not None and _only_lists(entity, item):
+            review.notes.append(f"Report '{name}' removed: the application already lists them.")
+            continue
+        if entity is not None:
             review.issues.append(
                 f"Report '{name}' has the same name as an entity. Listing records is already "
                 "covered; a report must compute something."
@@ -786,6 +789,15 @@ def build_reports(draft: ReportsDraft, entities: list[Entity], review: Review) -
     for duplicated in _duplicates(r.name for r in reports):
         review.issues.append(f"Report '{duplicated}' is defined more than once.")
     return reports
+
+
+def _only_lists(entity: Entity, report: ReportDraft) -> bool:
+    """Whether a report repeats the table that every resource has, without any figure."""
+    own = {"id", *(field.name for field in entity.fields)}
+    columns = [naming.to_snake(i.name) for field in report.fields for i in field.item_fields]
+    return all(field.item_fields for field in report.fields) and sum(
+        column in own for column in columns
+    ) * 2 >= len(columns)
 
 
 _NO_VALUE = re.compile(r"\bnull\b|\b(?:is|are|be|as|return|returns) None\b", re.IGNORECASE)

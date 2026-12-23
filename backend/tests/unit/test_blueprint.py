@@ -17,6 +17,7 @@ from ai_factory.domain.blueprint import (
     PageDraft,
     ReportDraft,
     ReportFieldDraft,
+    ReportItemFieldDraft,
     ReportParamDraft,
     ReportsDraft,
     Review,
@@ -222,6 +223,25 @@ def test_reports_and_pages_are_cross_checked() -> None:
     assert pages[1].managed_resource == "expenses"
     # A form without its table would leave created records invisible.
     assert "table" in [w.kind.value for w in pages[1].widgets]
+
+
+def test_a_report_that_only_lists_records_is_left_out() -> None:
+    entities, _ = review_entities(entity("Expense", field("note"), field("amount", "decimal")))
+    items = [
+        ReportItemFieldDraft(name=name, type=type_, description="A column")
+        for name, type_ in [("id", "integer"), ("note", "string"), ("amount", "decimal")]
+    ]
+    listing = summary_report("Expenses")
+    listing.fields = [
+        ReportFieldDraft(name="expenses", type="list", description="All of them", item_fields=items)
+    ]
+    review = Review()
+    assert build_reports(ReportsDraft(reports=[listing]), entities, review) == []
+    assert review.ok
+    assert review.notes == ["Report 'expenses' removed: the application already lists them."]
+
+    build_reports(ReportsDraft(reports=[summary_report("Expenses")]), entities, review)
+    assert "a report must compute something" in review.issues[0]
 
 
 def test_uncovered_resources_and_reports_are_sent_back() -> None:

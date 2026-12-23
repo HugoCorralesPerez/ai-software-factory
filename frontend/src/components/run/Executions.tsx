@@ -123,7 +123,7 @@ function ExecutionDialog({ id, onClose }: { id: string; onClose: () => void }) {
             <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
               <Status {...describe(item)} />
               <span>{duration(item.duration_ms / 1000)}</span>
-              <span>Memory: {memory(item).toLowerCase()}</span>
+              <span>Memory: {memory(item)}</span>
               <span>isolated with {item.backend}</span>
             </p>
             <Output label="Command" text={item.command} />

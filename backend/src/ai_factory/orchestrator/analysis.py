@@ -5,6 +5,7 @@ from ai_factory.agents.profiles import AgentRole
 from ai_factory.documents import design
 from ai_factory.documents.markdown import plural
 from ai_factory.domain.states import RunState, TaskStatus
+from ai_factory.domain.technologies import STACK, other_technologies
 from ai_factory.orchestrator.context import RunContext, Step
 from ai_factory.persistence.models import Approval, Task
 from ai_factory.security.injection import scan
@@ -20,6 +21,14 @@ def prepare(ctx: RunContext) -> Step:
             f"The specification {suspicion.reason}. It is treated as data, not as orders",
             level="warning",
             data={"excerpt": suspicion.excerpt},
+        )
+    others = other_technologies("\n".join([brief.specification, brief.constraints]))
+    if others:
+        ctx.journal.event(
+            "warning",
+            f"The specification names {', '.join(others)}. Applications are built with "
+            f"{', '.join(STACK)}",
+            level="warning",
         )
     return Step(RunState.ANALYZING, "Analysing the specification")
 

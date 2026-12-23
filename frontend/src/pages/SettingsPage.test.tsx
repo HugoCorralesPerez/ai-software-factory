@@ -31,6 +31,24 @@ test("the preferences are saved together", async () => {
   });
 });
 
+test("the first time a model has to be chosen, and it can be one that is not listed", async () => {
+  const asked = serve({
+    "GET /settings": settings(preferences({ model: "" })),
+    "PUT /settings": (body: unknown) => settings(body as Preferences),
+  });
+  const user = open("/settings");
+  await screen.findByRole("option", { name: "another-model" });
+  const model = screen.getByRole("combobox", { name: "Model" });
+  expect(model).toHaveDisplayValue("Choose one");
+  expect(screen.queryByLabelText("Name of the model")).toBeNull();
+  await user.selectOptions(model, "Another one");
+  await user.type(screen.getByLabelText("Name of the model"), "my-model:7b");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(asked.find(({ method }) => method === "PUT")?.body).toMatchObject({
+    model: { model: "my-model:7b" },
+  });
+});
+
 test("choosing an external provider says that the project would leave the computer", async () => {
   serve();
   const user = open("/settings");

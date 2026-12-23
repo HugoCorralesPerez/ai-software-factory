@@ -122,7 +122,8 @@ function PreferencesForm({ initial }: { initial: SettingsOut }) {
   );
 }
 
-const OTHER = "";
+/** Not a possible name of a model. */
+const OTHER = " ";
 
 function ModelPanel({
   value,
@@ -141,8 +142,9 @@ function ModelPanel({
   const models = list.isPending
     ? [{ name: value.model, size_bytes: null, detail: "" }]
     : (provider?.models ?? []);
-  const listed = models.some((model) => model.name === value.model);
   const chosen = models.find((model) => model.name === value.model);
+  const [writing, setWriting] = useState(false);
+  const another = !models.length || writing || (value.model !== "" && !chosen);
   return (
     <Panel title="Model">
       <div className="grid gap-5 sm:grid-cols-2">
@@ -170,15 +172,20 @@ function ModelPanel({
           {models.length > 0 && (
             <SelectField
               label="Model"
-              value={listed ? value.model : OTHER}
+              value={another ? OTHER : value.model}
               hint={
                 chosen &&
                 [chosen.detail, chosen.size_bytes && bytes(chosen.size_bytes)]
                   .filter(Boolean)
                   .join(", ")
               }
-              onChange={(event) => onChange({ model: event.target.value })}
+              onChange={(event) => {
+                const name = event.target.value;
+                setWriting(name === OTHER);
+                onChange({ model: name.trim() });
+              }}
             >
+              {!value.model && <option value="">Choose one</option>}
               {models.map((model) => (
                 <option key={model.name} value={model.name}>
                   {model.name}
@@ -187,7 +194,7 @@ function ModelPanel({
               <option value={OTHER}>Another one</option>
             </SelectField>
           )}
-          {!listed && (
+          {another && (
             <TextField
               label={models.length ? "Name of the model" : "Model"}
               value={value.model}

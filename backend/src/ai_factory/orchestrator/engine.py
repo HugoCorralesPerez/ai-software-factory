@@ -70,6 +70,7 @@ def build_context(
         project = session.get(Project, run.project_id)
     if project is None:
         raise NotFoundError(f"Project {run.project_id} does not exist")
+    journal.clock = lambda: stop.active_seconds
     root = settings.workspaces_dir / run.id / "project"
     root.mkdir(parents=True, exist_ok=True)
     gateway = ModelGateway(

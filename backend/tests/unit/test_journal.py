@@ -39,6 +39,13 @@ def test_a_change_of_phase_says_how_much_had_been_worked(
     assert [e.data["worked"] for e in events(database, "phase")] == [12.5, 20, 20]
 
 
+def test_the_time_of_work_is_saved_with_each_record(journal: RunJournal) -> None:
+    journal.clock = lambda: 42.5
+    result = Execution(("tool",), Outcome.EXITED, 0, "", "", 10, 20)
+    journal.execution("Test", "seatbelt", result, task_id=None)
+    assert journal.run().active_seconds == 42.5
+
+
 def test_a_failed_run_remembers_where_it_was(journal: RunJournal) -> None:
     journal.move_to(RunState.ANALYZING, "Reading the specification")
     journal.move_to(RunState.FAILED, "The model is gone", error="Ollama is not reachable")

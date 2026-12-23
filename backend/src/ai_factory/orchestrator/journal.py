@@ -6,7 +6,7 @@ in its own short transaction. If the process dies, everything reported so far is
 
 import datetime as dt
 import logging
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from typing import Any
 
 from sqlalchemy import delete, func, select
@@ -51,6 +51,9 @@ class RunJournal:
     def __init__(self, database: Database, run_id: str) -> None:
         self._database = database
         self.run_id = run_id
+        self.clock: Callable[[], float] | None = None
+        """Seconds of work so far. They are saved with each record, so that a power cut does not
+        erase the time of a whole phase."""
 
     # Run --------------------------------------------------------------------------------------
 
@@ -520,6 +523,8 @@ class RunJournal:
     def _add(self, row: Any) -> None:
         with self._database.write() as session:
             session.add(row)
+            if self.clock:
+                _get_run(session, self.run_id).active_seconds = self.clock()
 
 
 def _get_run(session: Session, run_id: str) -> Run:

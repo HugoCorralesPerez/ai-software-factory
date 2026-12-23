@@ -12,6 +12,7 @@ from ai_factory.documents import evidence, manual
 from ai_factory.documents.delivery import delivery_report
 from ai_factory.domain.blueprint import Blueprint
 from ai_factory.domain.states import RunState, TaskStatus
+from ai_factory.domain.technologies import STACK
 from ai_factory.orchestrator.context import RunContext, Step
 from ai_factory.orchestrator.verification import run_every_suite
 from ai_factory.persistence.models import Application, Run
@@ -195,7 +196,7 @@ def _publish(
             version=f"0.{run.number}.0",
             summary=blueprint.summary,
             status="verified" if ready else "partial",
-            technologies=["React", "TypeScript", "FastAPI", "SQLite"],
+            technologies=list(STACK),
             gates=[gate.model_dump() for gate in passed],
             archive=package.path.name,
             sha256=package.sha256,

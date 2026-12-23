@@ -646,6 +646,12 @@ def _build_field(
     if field_type is FieldType.ENUM and len(set(values)) < 2:
         review.issues.append(f"{where} is an enum and needs at least two different enum_values.")
         return None
+    if field_type is FieldType.ENUM and item.unique:
+        review.issues.append(
+            f"{where} is an enum and also unique, so people could only create one record for each "
+            "option. Use a string so that they write their own, or remove 'unique'."
+        )
+        return None
 
     minimum, maximum = _bounds(where, field_type, item, review)
     return EntityField(

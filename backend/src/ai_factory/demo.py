@@ -4,8 +4,10 @@ It is only text: the demonstration goes through the same form, agents, tools and
 project.
 """
 
+from ai_factory.domain.technologies import STACK
+
 DEMO_NAME = "Personal finance manager"
-DEMO_TECHNOLOGIES = ["React", "TypeScript", "FastAPI", "SQLite"]
+DEMO_TECHNOLOGIES = list(STACK)
 DEMO_SPECIFICATION = """\
 Build a personal finance management web application.
 

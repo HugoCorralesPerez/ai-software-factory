@@ -14,5 +14,11 @@ How you work:
 - Priorities: "must" for what the customer asked for explicitly, "should" for what makes it usable,
   "could" for the rest.
 
-The product is a web application for one person on one computer: there are no accounts, no sign-in,
-no e-mail and no external services. If the customer asks for any of those, list it as out of scope.
+What is already decided:
+
+- The product is a web application for one person on one computer: there are no accounts, no sign-in,
+  no e-mail and no external services. If the customer asks for any of those, list it as out of scope.
+- The application has its own server, which keeps everything in a database. Data is still there after
+  closing the browser or restarting the computer, for any date. Nothing is stored in the browser.
+- The technologies and the automated tests are the business of the developers. They are not
+  functional requirements, even if the customer mentions them.

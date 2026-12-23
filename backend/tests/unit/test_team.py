@@ -9,6 +9,7 @@ import pytest
 from ai_factory.agents import architect, planner, product_analyst
 from ai_factory.agents.workbench import ProjectBrief
 from ai_factory.domain.errors import AgentOutputError
+from ai_factory.domain.technologies import other_technologies
 from ai_factory.generator import conventions
 from ai_factory.generator.scaffold import TEMPLATE_DIR
 from ai_factory.generator.units import all_units
@@ -50,6 +51,56 @@ def test_the_specification_is_quoted_and_never_rewritten(
     prompt = provider.requests[0].messages[0].content
     assert f"<specification>\n{SPECIFICATION.strip()}\n</specification>" in prompt
     assert "<customer_comment>\nAdd loans\n</customer_comment>" in prompt
+
+
+def test_how_it_is_built_is_not_a_requirement(database: Database, tmp_path: Path) -> None:
+    about_tests = PRODUCT.functional[1].model_copy(update={"title": "Include automated tests"})
+    confused = PRODUCT.model_copy(update={"functional": [*PRODUCT.functional, about_tests]})
+    in_the_browser = QUALITY.ambiguities[0].model_copy(
+        update={"assumption": "Data is stored in the local storage of the browser."}
+    )
+    wrong = QUALITY.model_copy(update={"ambiguities": [in_the_browser]})
+    provider = ScriptedProvider([d.model_dump_json() for d in (confused, PRODUCT, wrong, QUALITY)])
+    brief = ProjectBrief(name="Library", specification=f"{SPECIFICATION}* Automated tests.\n")
+    spec = product_analyst.analyse(make_bench(database, provider, tmp_path), brief)
+    complaints = [provider.requests[turn].messages[-1].content for turn in (1, 3)]
+    assert "'Include automated tests' is about how the application is built" in complaints[0]
+    assert "never in the browser" in complaints[1]
+    assert [item.title for item in spec.functional] == [i.title for i in PRODUCT.functional]
+
+
+def test_what_is_said_twice_is_written_once(database: Database, tmp_path: Path) -> None:
+    case = QUALITY.edge_cases[0]
+    shouted = case.model_copy(update={"situation": f"{case.situation.upper()}!"})
+    insistent = QUALITY.model_copy(update={"edge_cases": [*QUALITY.edge_cases, shouted, case]})
+    provider = ScriptedProvider([PRODUCT.model_dump_json(), insistent.model_dump_json()])
+    spec = product_analyst.analyse(make_bench(database, provider, tmp_path), BRIEF)
+    assert [c.situation for c in spec.edge_cases] == [c.situation for c in QUALITY.edge_cases]
+
+
+def test_the_requirements_say_that_another_stack_was_replaced(
+    database: Database, tmp_path: Path
+) -> None:
+    provider = ScriptedProvider([PRODUCT.model_dump_json(), QUALITY.model_dump_json()])
+    brief = ProjectBrief(name="Library", specification=f"{SPECIFICATION}Use Vue.js and MongoDB.")
+    spec = product_analyst.analyse(make_bench(database, provider, tmp_path), brief)
+    assert "names Vue.js, MongoDB" in spec.ambiguities[0].question
+    assert "React, TypeScript, FastAPI, SQLite" in spec.ambiguities[0].assumption
+    assert len(spec.ambiguities) == len(QUALITY.ambiguities) + 1
+
+
+@pytest.mark.parametrize(
+    ("text", "names"),
+    [
+        ("Use React, TypeScript, FastAPI and SQLite.", []),
+        ("Built with django and postgresql", ["Django", "PostgreSQL"]),
+        ("A Vue app with a Java server", ["Vue", "Java"]),
+        ("JavaScript, a point of vue, swift payments and rust on old tools", []),
+        ("Next.js, .NET or C#", ["Next.js", "C#", ".NET"]),
+    ],
+)
+def test_other_technologies_are_noticed(text: str, names: list[str]) -> None:
+    assert other_technologies(text) == names
 
 
 def test_the_architect_builds_a_blueprint_in_three_steps(

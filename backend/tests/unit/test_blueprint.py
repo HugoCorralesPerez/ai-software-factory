@@ -105,6 +105,7 @@ def test_an_integer_that_is_really_a_reference_becomes_one() -> None:
     [
         (field("owner_id", "reference", references="User"), "must be one of the entities"),
         (field("kind", "enum", enum_values=["only"]), "at least two"),
+        (field("kind", "enum", enum_values=["food", "home"], unique=True), "one record for each"),
         (field("class"), "not a usable field name"),
         (field("amount", "decimal", minimum=10, maximum=1), "minimum"),
     ],

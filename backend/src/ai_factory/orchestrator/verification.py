@@ -48,7 +48,8 @@ def test(ctx: RunContext) -> Step:
 
 
 def _describe(report: Report) -> str:
-    parts = [plural(len(report.failures), "test") + " fail"] if report.failures else []
+    failed = len(report.failures)
+    parts = [f"{plural(failed, 'test')} {'fails' if failed == 1 else 'fail'}"] if failed else []
     parts += [f"{SUITE_TITLES[s.name]}: {s.reason}" for s in report.unfinished]
     return "; ".join(parts)
 

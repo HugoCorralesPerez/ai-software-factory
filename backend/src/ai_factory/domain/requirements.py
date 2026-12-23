@@ -5,6 +5,8 @@ grammar-constrained decoding. The platform then normalises a draft into the cano
 assigning identifiers itself so that references can never dangle.
 """
 
+import re
+from collections.abc import Callable, Iterable
 from enum import StrEnum
 from typing import Annotated, Literal
 
@@ -158,7 +160,7 @@ class RequirementsSpec(BaseModel):
             product_name=product.product_name,
             summary=product.summary,
             problem=product.problem,
-            target_users=product.target_users,
+            target_users=_distinct(product.target_users, str),
             functional=functional,
             non_functional=[
                 NonFunctionalRequirement(
@@ -167,9 +169,15 @@ class RequirementsSpec(BaseModel):
                 for number, item in enumerate(quality.non_functional, start=1)
             ],
             acceptance_criteria=criteria,
-            ambiguities=[Ambiguity(**item.model_dump()) for item in quality.ambiguities],
-            edge_cases=[EdgeCase(**item.model_dump()) for item in quality.edge_cases],
-            out_of_scope=quality.out_of_scope,
+            ambiguities=[
+                Ambiguity(**item.model_dump())
+                for item in _distinct(quality.ambiguities, lambda item: item.question)
+            ],
+            edge_cases=[
+                EdgeCase(**item.model_dump())
+                for item in _distinct(quality.edge_cases, lambda item: item.situation)
+            ],
+            out_of_scope=_distinct(quality.out_of_scope, str),
         )
 
     def criterion(self, criterion_id: str) -> AcceptanceCriterion | None:
@@ -177,6 +185,14 @@ class RequirementsSpec(BaseModel):
 
     def criteria_for(self, requirement_id: str) -> list[AcceptanceCriterion]:
         return [c for c in self.acceptance_criteria if c.requirement_id == requirement_id]
+
+
+def _distinct[T](items: Iterable[T], text: Callable[[T], str]) -> list[T]:
+    """The first of each. Small models fill a list by saying the same thing again."""
+    known: dict[str, T] = {}
+    for item in items:
+        known.setdefault(" ".join(re.findall(r"\w+", text(item).lower())), item)
+    return list(known.values())
 
 
 def _clause(text: str, keyword: str) -> str:

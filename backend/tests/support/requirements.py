@@ -39,9 +39,9 @@ PRODUCT = ProductDraft.model_validate(
                 "priority": "must",
                 "acceptance_criteria": [
                     {
-                        "given": "two books of 10 and 20 bought in March",
+                        "given": "a book of 12.50 bought in March",
                         "when": "the librarian looks at March",
-                        "then": "the total spent is 30",
+                        "then": "the total spent is 12.50",
                     }
                 ],
             },

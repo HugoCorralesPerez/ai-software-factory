@@ -19,6 +19,7 @@ from ai_factory.quality.failures import Failure
 from ai_factory.quality.oracle import Scalar
 from ai_factory.quality.rehearsal import (
     RESTART,
+    missing_figures,
     needs_scenario,
     only_seen,
     review_acceptance,
@@ -112,20 +113,34 @@ def write_scenarios(
     requirements: RequirementsSpec,
     requirement: FunctionalRequirement,
     *,
+    known: AcceptanceDraft | None = None,
     task_id: str | None = None,
 ) -> AcceptanceDraft:
     """Proofs for the criteria of one requirement. What cannot be proved is left unverified.
 
     An answer is good when it settles some criterion. The next question is only about the others.
+    ``known`` are proofs from before: the valid ones are not asked for again.
     """
     criteria = requirements.criteria_for(requirement.id)
     kept = AcceptanceDraft(scenarios=[], interface=[], manual=[])
     problems: list[str] = []
-    left = criteria
+    if known is not None:
+        _keep_valid(blueprint, kept, known.model_copy(update={"manual": []}), criteria)
+    left = _unanswered(kept, criteria)
+    doubted: set[str] = set()
     while left:
         asked = left
 
         def review(draft: AcceptanceDraft, asked: list[AcceptanceCriterion] = asked) -> list[str]:
+            excuses = {
+                c.id
+                for c in asked
+                if needs_scenario(c)
+                and c.id not in doubted
+                and any(m.criterion == c.id for m in draft.manual)
+            }
+            doubted.update(excuses)
+            draft.manual = [m for m in draft.manual if m.criterion not in excuses]
             pending = _keep_valid(blueprint, kept, draft, criteria)
             problems[:] = review_proofs(blueprint, _about(draft, pending), pending)
             return problems if len(pending) == len(asked) else []
@@ -208,6 +223,13 @@ def review_proofs(
             "Prove it with a scenario."
             for criterion in only_seen(draft, criteria)
         ),
+        *(
+            issue
+            for criterion in criteria
+            for scenario in draft.scenarios
+            if scenario.criterion == criterion.id
+            for issue in missing_figures(criterion, scenario)
+        ),
     ]
 
 
@@ -229,7 +251,11 @@ def _keep_valid(
     most = max(1, _MOST_SCENARIOS // len(criteria))
     for criterion in _unanswered(kept, criteria):
         scenarios = [s for s in draft.scenarios if s.criterion == criterion.id]
-        coherent = [s for s in scenarios if not review_scenario(blueprint, s)]
+        coherent = [
+            s
+            for s in scenarios
+            if not (review_scenario(blueprint, s) or missing_figures(criterion, s))
+        ]
         seen = [
             item
             for item in draft.interface

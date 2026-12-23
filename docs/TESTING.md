@@ -51,6 +51,10 @@ scenario against the real API counts. The rule reads the words of the criterion 
 of asking for more: "keeps the form open and shows an error" needs a scenario that proves the
 rejection, even though the form belongs to the screen.
 
+The figures of the criterion must be among the checks of its scenario: a criterion that ends in "a
+balance of 700" is not proved by a coherent scenario about something else. And when the QA Engineer
+answers that one of these criteria cannot be proved, it is asked once more before it is believed.
+
 ### What a criterion can be
 
 - **Verified**: at least one test that exists to prove it passed, and none failed.

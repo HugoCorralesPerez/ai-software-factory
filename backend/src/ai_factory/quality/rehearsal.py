@@ -35,7 +35,7 @@ def review_acceptance(
     """Every criterion has a proof or a reason not to have one, and every scenario is coherent."""
     proved = [s.criterion for s in draft.scenarios] + [i.criterion for i in draft.interface]
     mentioned = set(proved) | {m.criterion for m in draft.manual}
-    issues = [f"Criterion {c} is missing." for c in criteria if c not in mentioned]
+    issues = [f"{c} has no proof yet." for c in criteria if c not in mentioned]
     issues += [f"{c} is not one of the criteria." for c in sorted(mentioned - set(criteria))]
     issues += [
         f"{item.criterion}: there is no interface test called '{name}'. Copy the exact name."
@@ -61,6 +61,34 @@ def needs_scenario(criterion: AcceptanceCriterion) -> bool:
     The tests of the interface answer with prepared data, so they cannot prove any of the three.
     """
     return _DECIDED_BY_THE_API.search(criterion.then) is not None
+
+
+_FIGURE = re.compile(r"(?<![\w.-])\d+(?:\.\d+)?(?![\w-]|\.\d)")
+_NOTHING = re.compile(r"\bno\b(?! longer)", re.IGNORECASE)
+
+
+def missing_figures(criterion: AcceptanceCriterion, scenario: ScenarioDraft) -> list[str]:
+    """What the criterion expects and the scenario never checks.
+
+    A coherent scenario may still prove something else: that a list has one item, for a criterion
+    that says it is empty.
+    """
+    if any(step.expect_status >= 400 for step in scenario.steps):
+        return []
+    outcome = criterion.then.replace(",", "")
+    expected = {float(figure) for figure in _FIGURE.findall(outcome)}
+    if _NOTHING.search(outcome):
+        expected.add(0.0)
+    checked = {
+        float(check.equals)
+        for step in scenario.steps
+        for check in step.checks
+        if isinstance(check.equals, (int, float))
+    }
+    return [
+        f"{criterion.id} expects {figure:g}, and no check of its scenario has that value."
+        for figure in sorted(expected - checked)
+    ]
 
 
 def only_seen(draft: AcceptanceDraft, criteria: list[AcceptanceCriterion]) -> list[str]:

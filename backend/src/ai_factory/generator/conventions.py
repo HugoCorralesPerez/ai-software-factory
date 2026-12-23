@@ -46,6 +46,8 @@ belongs to select().
 - With nothing to add up, SUM is None: write `total or Decimal(0)` before doing sums with it.
 - One month: start, end = month_range(month), and then \
 .where(Model.date >= start, Model.date < end).
+- A row for each day: group by the date column as it is. For each month: group by \
+func.strftime("%Y-%m", Model.date).
 - A row for every category, also for those without records: select from the category with \
 outerjoin, and put the conditions about the other table inside the join."""
 

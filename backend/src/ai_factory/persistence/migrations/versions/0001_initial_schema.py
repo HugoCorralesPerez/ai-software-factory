@@ -46,6 +46,7 @@ def upgrade() -> None:
         sa.Column("model", sa.String(length=120), nullable=False),
         sa.Column("options", sa.JSON(), nullable=False),
         sa.Column("iteration", sa.Integer(), nullable=False),
+        sa.Column("grants", sa.Integer(), nullable=False),
         sa.Column("active_seconds", sa.Double(), nullable=False),
         sa.Column("error", sa.Text(), nullable=True),
         sa.Column("created_at", sa.DateTime(), nullable=False),

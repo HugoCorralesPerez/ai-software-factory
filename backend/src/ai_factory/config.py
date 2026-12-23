@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     """Database, workspaces, toolchain and deliveries. Kept outside the repository on purpose."""
     port: int = Field(default=8400, ge=1024, le=65535)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    concurrent_runs: int = Field(default=1, ge=1, le=4)
+    """A local model and a browser already use most of a laptop, so runs wait for their turn."""
     allowed_origins: list[str] = ["http://localhost:5180", "http://127.0.0.1:5180"]
     """Extra browser origins, needed only by the development server of the frontend."""
 

@@ -94,6 +94,8 @@ class Run(Base):
     options: Mapped[dict[str, Any]] = mapped_column(default=dict)
     iteration: Mapped[int] = mapped_column(default=0)
     """How many times the correction loop has run."""
+    grants: Mapped[int] = mapped_column(default=1)
+    """How many times its limits were granted: once, plus one for each time a person resumes it."""
     active_seconds: Mapped[float] = mapped_column(default=0.0)
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[dt.datetime] = mapped_column(default=utcnow)

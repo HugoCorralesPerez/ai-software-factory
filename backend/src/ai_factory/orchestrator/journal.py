@@ -13,8 +13,14 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ai_factory.agents.profiles import PLATFORM
-from ai_factory.domain.errors import NotFoundError
-from ai_factory.domain.states import RunActivity, RunState, TaskStatus, assert_transition
+from ai_factory.domain.errors import ConflictError, NotFoundError
+from ai_factory.domain.states import (
+    RunActivity,
+    RunState,
+    TaskStatus,
+    assert_resumable,
+    assert_transition,
+)
 from ai_factory.persistence.database import Database
 from ai_factory.persistence.models import (
     Application,
@@ -237,15 +243,22 @@ class RunJournal:
                 session.add(_task_event(self.run_id, task, status, error))
 
     def change_tasks(
-        self, statuses: set[TaskStatus], target: TaskStatus, *, reason: str, error: str = ""
+        self,
+        statuses: set[TaskStatus],
+        target: TaskStatus,
+        *,
+        reason: str,
+        error: str = "",
+        phase: RunState | None = None,
     ) -> int:
         """Move every task in some statuses to another one, for example after an interruption."""
+        query = select(Task).where(
+            Task.run_id == self.run_id, Task.status.in_([s.value for s in statuses])
+        )
+        if phase is not None:
+            query = query.where(Task.phase == phase.value)
         with self._database.write() as session:
-            tasks = session.scalars(
-                select(Task).where(
-                    Task.run_id == self.run_id, Task.status.in_([s.value for s in statuses])
-                )
-            ).all()
+            tasks = session.scalars(query.order_by(Task.position)).all()
             for task in tasks:
                 task.status = target.value
                 task.finished_at = utcnow() if target.is_settled else None
@@ -430,6 +443,40 @@ class RunJournal:
             application.run_id = self.run_id
             session.add(application)
 
+    def queue(self) -> None:
+        """Wait for a free worker."""
+        self.set_activity(RunActivity.QUEUED)
+
+    def reopen(self) -> RunState:
+        """Take a run that failed or was cancelled back to the phase where it stopped.
+
+        A person asked for it, so its limits are granted again and what failed gets another try.
+        """
+        with self._database.write() as session:
+            run = _get_run(session, self.run_id)
+            current = RunState(run.state)
+            resumed = RunState(run.resume_state) if run.resume_state else None
+            target = assert_resumable(current, resumed)
+            run.state, run.activity = target.value, RunActivity.QUEUED.value
+            run.error = run.finished_at = run.resume_state = None
+            run.grants += 1
+            session.add(
+                _event(
+                    self.run_id,
+                    "phase",
+                    f"Resumed by the user. Back to {target.value.replace('_', ' ')}",
+                    data={"from": current.value, "to": target.value},
+                )
+            )
+        lost = {TaskStatus.FAILED, TaskStatus.BLOCKED, TaskStatus.CANCELLED}
+        reason = "the run was resumed"
+        if target.follows(RunState.DEVELOPING):
+            # The code exists. What it needs is to be tested again, not to be written again.
+            written = RunState.DEVELOPING
+            self.change_tasks(lost, TaskStatus.UNVERIFIED, reason=reason, phase=written)
+        self.change_tasks(lost, TaskStatus.PENDING, reason=reason)
+        return target
+
     # Approvals --------------------------------------------------------------------------------
 
     def request_approval(self, subject: str, message: str) -> None:
@@ -449,6 +496,32 @@ class RunJournal:
                 .where(Approval.run_id == self.run_id, Approval.subject == subject)
                 .order_by(Approval.id.desc())
                 .limit(1)
+            )
+
+    def decide(self, *, approved: bool, comment: str = "") -> None:
+        """Record what a person decided about the document that was waiting for them."""
+        with self._database.write() as session:
+            approval = session.scalar(
+                select(Approval)
+                .where(Approval.run_id == self.run_id, Approval.status == "pending")
+                .order_by(Approval.id.desc())
+                .limit(1)
+            )
+            run = _get_run(session, self.run_id)
+            if approval is None or run.activity != RunActivity.WAITING_APPROVAL.value:
+                raise ConflictError("The run is not waiting for a decision")
+            approval.status = "approved" if approved else "rejected"
+            approval.comment = comment
+            approval.decided_at = utcnow()
+            run.activity = RunActivity.QUEUED.value
+            decision = f"The {approval.subject} was {approval.status} by the user"
+            session.add(
+                _event(
+                    self.run_id,
+                    "approval",
+                    f"{decision}: {comment}" if comment else decision,
+                    data={"subject": approval.subject, "decision": approval.status},
+                )
             )
 
     def _add(self, row: Any) -> None:

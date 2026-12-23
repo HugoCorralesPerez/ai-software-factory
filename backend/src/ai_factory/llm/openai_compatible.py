@@ -5,7 +5,6 @@ external is decided by the address, not by the user's word for it.
 """
 
 import ipaddress
-import json
 import time
 from typing import Any
 from urllib.parse import urlsplit
@@ -21,6 +20,7 @@ from ai_factory.llm.base import (
     ProviderStatus,
     StopCheck,
     portable_schema,
+    read_chunk,
 )
 
 
@@ -71,7 +71,7 @@ class OpenAICompatibleProvider:
                     data = line.removeprefix("data:").strip()
                     if data == "[DONE]":
                         break
-                    chunk = json.loads(data)
+                    chunk = read_chunk(data)
                     usage = chunk.get("usage") or usage
                     for choice in chunk.get("choices", []):
                         text.append(choice.get("delta", {}).get("content") or "")

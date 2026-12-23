@@ -257,6 +257,16 @@ def test_figures_for_each_item_need_a_list() -> None:
     assert review.ok
 
 
+def test_a_figure_cannot_be_null() -> None:
+    """Seen in a real design. The contract has no nulls, so the application would answer 500."""
+    entities, _ = review_entities(entity("Category", field("name")))
+    report = summary_report()
+    report.description = "What was spent. When there is no budget, budget is null."
+    review = Review()
+    build_reports(ReportsDraft(reports=[report]), entities, review)
+    assert "every figure always has a value" in review.issues[0]
+
+
 def test_the_filters_of_a_resource_always_have_a_place() -> None:
     entities, _ = review_entities(
         entity("Expense", field("note"), filters=[FilterDraft(field="note", match=Match.CONTAINS)])

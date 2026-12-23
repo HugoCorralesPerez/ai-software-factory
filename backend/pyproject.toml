@@ -25,6 +25,7 @@ ai-factory = "ai_factory.cli:main"
 
 [dependency-groups]
 dev = [
+  "anthropic>=2.25,<3", # its adapter is tested too, against a simulated server
   "mypy>=2.5,<3",
   "pip-audit>=2.10,<3",
   "pytest>=9.2,<10",

@@ -12,7 +12,7 @@ from ai_factory.domain.requirements import (
     QualityDraft,
     RequirementsSpec,
 )
-from ai_factory.domain.technologies import STACK, other_technologies
+from ai_factory.domain.technologies import STACK, kept_in_the_browser, other_technologies
 from ai_factory.security.injection import as_data
 
 ROLE = AgentRole.PRODUCT_ANALYST
@@ -21,10 +21,6 @@ _LIST_ITEM = re.compile(r"^\s*(?:[*\-•·]|\d+[.)])\s+(.+)$", re.MULTILINE)
 _ABOUT_THE_CODE = re.compile(
     r"\b(?:(?:automated|unit|integration|end-to-end|e2e)\s+tests?|test\s+suite|code\s+quality|"
     r"source\s+code|tech(?:nology)?\s+stack|react|typescript|fastapi|sqlite)\b",
-    re.IGNORECASE,
-)
-_KEPT_IN_THE_BROWSER = re.compile(
-    r"\b(?:local|session)\s?storage\b|\bindexed\s?db\b|\bstor\w+\b[^.]{0,40}\bin the browser\b",
     re.IGNORECASE,
 )
 _WARNING = (
@@ -151,5 +147,5 @@ def review_quality(draft: QualityDraft) -> list[str]:
         f"'{item.question}': the server of the application keeps the data in its database, never "
         "in the browser. Correct the assumption or remove this entry."
         for item in draft.ambiguities
-        if _KEPT_IN_THE_BROWSER.search(item.assumption)
+        if kept_in_the_browser(item.assumption)
     ]

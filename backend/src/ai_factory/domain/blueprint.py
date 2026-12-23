@@ -760,10 +760,29 @@ def build_reports(draft: ReportsDraft, entities: list[Entity], review: Review) -
         for duplicated in _duplicates(f.name for f in report.fields):
             review.issues.append(f"Report '{name}' defines '{duplicated}' more than once.")
         _check_figures_per_item(report, entities, review)
+        _check_every_figure_has_a_value(report, review)
         reports.append(report)
     for duplicated in _duplicates(r.name for r in reports):
         review.issues.append(f"Report '{duplicated}' is defined more than once.")
     return reports
+
+
+_NO_VALUE = re.compile(r"\bnull\b|\b(?:is|are|be|as|return|returns) None\b", re.IGNORECASE)
+
+
+def _check_every_figure_has_a_value(report: Report, review: Review) -> None:
+    """The contract promises a value for each figure, so the text cannot promise the opposite."""
+    fields = [f"{report.name}.{f.name}: {f.description}" for f in report.fields]
+    items = [
+        f"{report.name}.{f.name}.{item.name}: {item.description}"
+        for f in report.fields
+        for item in f.item_fields
+    ]
+    if any(_NO_VALUE.search(text) for text in (report.description, *fields, *items)):
+        review.issues.append(
+            f"Report '{report.name}' says that a figure can be null, but every figure always has a "
+            "value. Say that it is 0, or that the item is left out of the list."
+        )
 
 
 def _check_figures_per_item(report: Report, entities: list[Entity], review: Review) -> None:

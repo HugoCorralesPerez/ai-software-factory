@@ -54,6 +54,19 @@ def test_documents_are_versioned(journal: RunJournal) -> None:
     assert (latest.version, latest.markdown) == (2, "second")
 
 
+def test_an_unfinished_document_is_kept_but_not_announced(
+    journal: RunJournal, database: Database
+) -> None:
+    for text, unfinished in (("one", True), ("one, two", True), ("one, two, three", False)):
+        journal.save_artifact(
+            "acceptance", "Tests", agent="qa", data={}, markdown=text, unfinished=unfinished
+        )
+        latest = journal.artifact("acceptance")
+        assert latest is not None
+        assert (latest.version, latest.markdown) == (0 if unfinished else 1, text)
+    assert [e.message for e in events(database, "artifact")] == ["Tests"]
+
+
 def test_task_lifecycle(journal: RunJournal, database: Database) -> None:
     journal.add_tasks([task("BE-1"), task("BE-2", 2)], [("BE-2", "BE-1")])
     first, second = journal.tasks()
@@ -78,7 +91,10 @@ def test_interrupted_tasks_go_back_to_pending(journal: RunJournal) -> None:
     first, second = journal.tasks()
     journal.set_task_status(first.id, TaskStatus.RUNNING)
     journal.set_task_status(second.id, TaskStatus.UNVERIFIED)
-    assert journal.reset_tasks({TaskStatus.RUNNING}, reason="the platform restarted") == 1
+    changed = journal.change_tasks(
+        {TaskStatus.RUNNING}, TaskStatus.PENDING, reason="the platform restarted"
+    )
+    assert changed == 1
     assert [t.status for t in journal.tasks()] == [TaskStatus.PENDING, TaskStatus.UNVERIFIED]
 
 
@@ -106,18 +122,29 @@ def test_every_test_run_is_kept(journal: RunJournal) -> None:
     assert (run.failed, run.passed, [case.status for case in cases]) == (0, 2, ["passed"])
 
 
-def test_findings_that_disappear_count_as_fixed(journal: RunJournal, database: Database) -> None:
-    def finding(title: str) -> Finding:
-        return Finding(
-            agent="security_auditor", source="tool:x", category="secrets", severity="high",
-            title=title, description="",
-        )  # fmt: skip
+def finding(title: str, *, source: str = "tool:x", line: int = 1) -> Finding:
+    return Finding(
+        agent="security_auditor", source=source, category="secrets", severity="high",
+        title=title, description="", path="app/main.py", line=line,
+    )  # fmt: skip
 
+
+def test_findings_are_compared_with_the_previous_audit(
+    journal: RunJournal, database: Database
+) -> None:
     journal.replace_findings("security_auditor", [finding("one"), finding("two")])
-    journal.replace_findings("security_auditor", [finding("two")])
-    assert [f.title for f in journal.open_findings()] == ["two"]
+    journal.replace_findings("security_auditor", [finding("two", line=7), finding("three")])
+    assert [(f.title, f.line) for f in journal.open_findings()] == [("two", 7), ("three", 1)]
     with database.read() as session:
-        assert session.query(Finding).count() == 3
+        found = {f.title: f.status for f in session.scalars(select(Finding))}
+    assert found == {"one": "fixed", "two": "open", "three": "open"}
+
+
+def test_what_an_audit_did_not_check_stays_as_it_was(journal: RunJournal) -> None:
+    opinion, fact = finding("Unclear name", source="model"), finding("Open port")
+    journal.replace_findings("security_auditor", [opinion, fact])
+    journal.replace_findings("security_auditor", [], keep=("model",))
+    assert [f.title for f in journal.open_findings()] == ["Unclear name"]
 
 
 def test_approvals_pause_the_run(journal: RunJournal) -> None:

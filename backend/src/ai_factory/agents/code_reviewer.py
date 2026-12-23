@@ -37,9 +37,13 @@ def review_code(
     requirements: RequirementsSpec,
     plan: Plan,
     *,
+    read: bool = True,
     task_id: str | None = None,
 ) -> Audit:
+    """Measure the code and, unless told otherwise, have the model read it."""
     audit = _measure(bench, blueprint, task_id)
+    if not read:
+        return audit
     groups = [task for task in plan.tasks if task.kind.is_development]
     skipped = []
     for task in groups:
@@ -134,7 +138,7 @@ def _read(
             else ""
         )
         + f"{code}\n\n"
-        f"Look especially at {_FOCUS[task.kind]}. The code passes its tests, so report at most "
+        f"Look especially at {_FOCUS[task.kind]}. Tests check the rest, so report at most "
         'four real problems, or none: an empty list is a good answer. In "evidence" copy the '
         "line of the problem exactly."
     )

@@ -12,7 +12,7 @@ from pydantic import Field
 from ai_factory.agents.answers import ask_structured
 from ai_factory.agents.profiles import AgentRole
 from ai_factory.agents.workbench import Workbench, question
-from ai_factory.documents.manual import interface_names
+from ai_factory.documents.manual import Guide, GuideTask, interface_names
 from ai_factory.domain.blueprint import Blueprint
 from ai_factory.domain.errors import AgentOutputError
 from ai_factory.domain.requirements import Draft, LongText, RequirementsSpec, ShortText
@@ -41,7 +41,7 @@ def write_guide(
     requirements: RequirementsSpec,
     *,
     task_id: str | None = None,
-) -> GuideDraft | None:
+) -> Guide | None:
     """The user guide, or nothing if the model never wrote one that matches the interface."""
     prompt = (
         f"Write the user guide of {blueprint.app_name}: {requirements.summary}\n\n"
@@ -55,7 +55,7 @@ def write_guide(
         "cannot be deleted."
     )
     try:
-        return ask_structured(
+        draft = ask_structured(
             bench.gateway,
             question(ROLE, "Write the user guide", prompt, task_id=task_id),
             GuideDraft,
@@ -71,6 +71,11 @@ def write_guide(
             data={"issues": error.issues[:10]},
         )
         return None
+    return Guide(
+        introduction=draft.introduction,
+        tasks=[GuideTask(task.title, task.page, list(task.steps)) for task in draft.tasks],
+        good_to_know=list(draft.good_to_know),
+    )
 
 
 def describe_interface(blueprint: Blueprint) -> str:

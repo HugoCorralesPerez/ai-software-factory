@@ -9,6 +9,7 @@ The rules that keep the loop honest and finite:
   the value it expected. Every correction of a test is recorded.
 """
 
+from collections import Counter
 from dataclasses import dataclass
 
 from ai_factory.agents import qa_engineer
@@ -75,6 +76,23 @@ def repair_round(
     return RoundResult(report, changed)
 
 
+def can_repair(
+    bench: Workbench, project: Project, report: Report, *, attempts_allowed: int
+) -> bool:
+    """Whether some failure still has something left to try: another correction or a second look."""
+    failures = analyse(project.blueprint, bench.files, report.failures)
+    if any(_doubtful_check(bench, project, failure.case) for failure in failures):
+        return True
+    attempts = Counter(attempt.signature for attempt in bench.journal.fix_attempts())
+    return any(attempts[_signature(group)] < attempts_allowed for group in _groups(failures))
+
+
+def still_passes(bench: Workbench, project: Project, report: Report, path: str) -> bool:
+    """Whether a change that is not about a failing test leaves the tests as they were."""
+    newer = report.updated(_run_half(bench, project, path))
+    return _severity(newer) <= _severity(report) and not _broken(report, newer)
+
+
 def _groups(failures: list[Failure]) -> list[list[Failure]]:
     """Failures that probably have the same cause, the ones with a clear culprit first."""
     groups: dict[tuple[str, ...], list[Failure]] = {}
@@ -128,7 +146,7 @@ class _Attempt:
         if change is None:
             self._record(path, author, diagnosis, "unchanged", "The file came back identical")
             return report, False
-        newer = report.updated(self._rerun(path))
+        newer = report.updated(_run_half(self.bench, self.project, path))
         outcome, result = _judge(report, newer, self.failures)
         if outcome == "reverted":
             self.bench.files.restore(path, original)
@@ -170,13 +188,6 @@ class _Attempt:
             if attempt.path == path
         ]
 
-    def _rerun(self, path: str) -> list[SuiteResult]:
-        half = run_backend if path.startswith("backend/") else run_frontend
-        tools = self.bench.tools.for_task(self.project.owner_id(path))
-        results = half(tools, self.bench.files)
-        evidence = self.project.acceptance.evidence(self.project.blueprint)
-        return list(Report(tuple(results)).with_criteria(evidence).suites)
-
     def _record(
         self, path: str, author: AgentRole, diagnosis: str, outcome: str, result: str
     ) -> None:
@@ -207,6 +218,14 @@ class _Attempt:
         )
 
 
+def _run_half(bench: Workbench, project: Project, path: str) -> list[SuiteResult]:
+    """The suites of the backend or of the frontend, whichever a file belongs to."""
+    half = run_backend if path.startswith("backend/") else run_frontend
+    results = half(bench.tools.for_task(project.owner_id(path)), bench.files)
+    evidence = project.acceptance.evidence(project.blueprint)
+    return list(Report(tuple(results)).with_criteria(evidence).suites)
+
+
 def _explain(failures: list[Failure]) -> str:
     shown = "\n\n".join(failure.explain() for failure in failures[:_FAILURES_SHOWN])
     hidden = len(failures) - _FAILURES_SHOWN
@@ -215,8 +234,7 @@ def _explain(failures: list[Failure]) -> str:
 
 def _judge(before: Report, after: Report, targets: list[Failure]) -> tuple[str, str]:
     """Decide whether a change deserves to stay."""
-    passed_before = {c.identity for c in before.cases if c.status is CaseStatus.PASSED}
-    broken = [c.name for c in after.failures if c.identity in passed_before]
+    broken = _broken(before, after)
     if broken:
         return "reverted", f"Undone: it broke {len(broken)} tests that passed ({broken[0]})"
     if _severity(after) >= _severity(before):
@@ -225,6 +243,11 @@ def _judge(before: Report, after: Report, targets: list[Failure]) -> tuple[str, 
     if left == 0:
         return "fixed", "Kept: the tests that failed pass now"
     return "improved", f"Kept: it helps, but {left} of {len(targets)} tests still fail"
+
+
+def _broken(before: Report, after: Report) -> list[str]:
+    passed_before = {c.identity for c in before.cases if c.status is CaseStatus.PASSED}
+    return [c.name for c in after.failures if c.identity in passed_before]
 
 
 def _severity(report: Report) -> tuple[int, int]:
@@ -247,12 +270,8 @@ def review_doubtful_tests(
     """
     changed = False
     for case in report.failures:
-        if case.suite is not SuiteName.ACCEPTANCE:
-            continue
-        address = project.acceptance.find_report_check(
-            project.blueprint, bench.files.read(case.file), case
-        )
-        if address is None or address.key in project.acceptance.recalculated:
+        address = _doubtful_check(bench, project, case)
+        if address is None:
             continue
         project.acceptance.recalculated.append(address.key)
         value = _second_opinion(bench, project, address)
@@ -262,6 +281,17 @@ def review_doubtful_tests(
         if newer is not None:
             report, changed = newer, True
     return report, changed
+
+
+def _doubtful_check(bench: Workbench, project: Project, case: Case) -> CheckAddress | None:
+    """The check of a report behind a failure, unless it has already been worked out twice."""
+    if case.suite is not SuiteName.ACCEPTANCE:
+        return None
+    source = bench.files.read(case.file)
+    address = project.acceptance.find_report_check(project.blueprint, source, case)
+    if address is None or address.key in project.acceptance.recalculated:
+        return None
+    return address
 
 
 def _second_opinion(bench: Workbench, project: Project, address: CheckAddress) -> Scalar:

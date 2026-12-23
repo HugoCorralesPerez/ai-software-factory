@@ -183,6 +183,11 @@ def _service_brief(
     return "\n\n".join(parts)
 
 
+_EVERY_FIELD_HAS_A_VALUE = """\
+Every field of the answer needs a value. Without matching records the figures are zero. What is \
+optional in a record may be None: answer "" when a text is missing."""
+
+
 def _report_brief(blueprint: Blueprint, files: ProjectFiles, report: Report) -> str:
     fields = []
     for field in report.fields:
@@ -199,7 +204,7 @@ def _report_brief(blueprint: Blueprint, files: ProjectFiles, report: Report) -> 
             + "\n```",
             _existing(files, [model_unit(entity) for entity in blueprint.creation_order]),
             f"Available:\n{conventions.BACKEND_CORE}",
-            "Without matching records the figures are zero.",
+            _EVERY_FIELD_HAS_A_VALUE,
             f"How to write the queries:\n{conventions.REPORT_QUERIES}",
         ]
     )

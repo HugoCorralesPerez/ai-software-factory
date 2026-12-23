@@ -2,8 +2,15 @@
 
 from typing import Any
 
-from ai_factory.domain.blueprint import Blueprint, Entity, FieldType, Report
-from ai_factory.generator.samples import SAMPLE_DATE, SAMPLE_MONTH, UNKNOWN_ID, sample_record
+from ai_factory.domain.blueprint import Blueprint, Entity, EntityField, FieldType, Report
+from ai_factory.generator.samples import (
+    SAMPLE_DATE,
+    SAMPLE_MONTH,
+    UNKNOWN_ID,
+    Json,
+    sample,
+    sample_record,
+)
 from ai_factory.generator.units import FileUnit, UnitKind
 
 
@@ -78,11 +85,17 @@ def _service_contract(blueprint: Blueprint, entity: Entity) -> dict[str, Any]:
     if entity.supports_delete:
         functions[f"delete_{singular}"] = {"positional": 2, "keywords": []}
         calls.append(_call(f"delete_{singular}", UNKNOWN_ID, expect="not_found"))
+    needed = _with_references(blueprint, entity)
     return {
         "check": "functions",
-        "preload": [f"app.models.{e.resource}" for e in _with_references(blueprint, entity)],
+        "preload": [f"app.models.{e.resource}" for e in needed],
         "functions": functions,
         "calls": calls,
+        "records": _records(needed),
+        "calls_with_records": [
+            _call(f"list_{resource}", expect="records"),
+            _call(f"get_{singular}", 1, expect=entity.name),
+        ],
     }
 
 
@@ -99,6 +112,8 @@ def _report_contract(blueprint: Blueprint, report: Report) -> dict[str, Any]:
         "preload": [f"app.models.{e.resource}" for e in blueprint.creation_order],
         "functions": {name: {"positional": 1, "keywords": [p.name for p in report.params]}},
         "calls": calls,
+        "records": _records(blueprint.creation_order),
+        "calls_with_records": calls,
     }
 
 
@@ -113,6 +128,32 @@ def _call(
     }
 
 
+def _records(entities: list[Entity]) -> list[dict[str, Any]]:
+    """Two of each kind: a complete one, and another with only what is required.
+
+    Those that clash because of a rule of uniqueness are left out by the probe.
+    """
+    return [
+        {"table": entity.resource, "values": {"id": number, **_record(entity, number)}}
+        for entity in entities
+        for number in (1, 2)
+    ]
+
+
+def _record(entity: Entity, number: int) -> dict[str, Any]:
+    values = {}
+    for field in entity.fields:
+        if number > 1 and not field.required:
+            continue
+        value = sample(field, number)
+        if field.type is FieldType.REFERENCE:
+            value = number
+        elif field.type is FieldType.ENUM:
+            value = field.enum_values[(number - 1) % len(field.enum_values)]
+        values[field.name] = _typed(field, value)
+    return values
+
+
 def _date(value: str) -> dict[str, str]:
     """JSON has no dates; the probe rebuilds them."""
     return {"type": "date", "value": value}
@@ -121,8 +162,10 @@ def _date(value: str) -> dict[str, str]:
 def _filter_value(entity: Entity, field_name: str) -> Any:
     field = entity.field(field_name)
     value = sample_record(entity)[field_name]
-    if field is None:
-        return value
+    return value if field is None else _typed(field, value)
+
+
+def _typed(field: EntityField, value: Json) -> Any:
     if field.type is FieldType.DATE:
         return _date(str(value))
     if field.type is FieldType.DATETIME:

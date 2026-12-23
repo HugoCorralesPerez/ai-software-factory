@@ -57,7 +57,7 @@ class Lab:
         return good
 
     def test(self) -> Report:
-        return Report(tuple(run_backend(self.bench.tools, self.bench.files)))
+        return Report(tuple(run_backend(self.bench.tools, self.bench.files, BLUEPRINT)))
 
     def test_everything(self) -> Report:
         return run_everything(self.bench.tools, self.bench.files, BLUEPRINT)

@@ -41,6 +41,13 @@ _FORBIDDEN_TSX = {
     r"\bfetch\s*\(|XMLHttpRequest": "Use the hooks of src/api instead of calling the API directly.",
     r"\b(localStorage|sessionStorage)\b": "Data belongs to the API, not to the browser.",
 }
+_COMPONENT_OF = {
+    WidgetKind.STAT: "StatCard",
+    WidgetKind.BAR_CHART: "BarChart",
+    WidgetKind.LINE_CHART: "LineChart",
+    WidgetKind.DONUT_CHART: "DonutChart",
+    WidgetKind.PROGRESS: "ProgressBar",
+}
 _TSX_PACKAGES = frozenset({"react", "react-router"})
 _TSC_ERROR = re.compile(r"^(?P<file>\S+?)\((?P<line>\d+),\d+\): error TS\d+: (?P<message>.+)$")
 
@@ -94,7 +101,17 @@ def check_file(tools: ProjectTools, blueprint: Blueprint, unit: FileUnit) -> lis
     if unit.kind.is_backend:
         return _check_python(tools, blueprint, unit)
     code = (tools.root / unit.path).read_text(encoding="utf-8")
-    return _check_tsx(tools, unit) + _missing_texts(blueprint, unit, code)
+    return [
+        *_check_tsx(tools, unit),
+        *design_problems(blueprint, unit, code),
+    ]
+
+
+def design_problems(blueprint: Blueprint, unit: FileUnit, code: str) -> list[str]:
+    """What the design has and the screen does not, and the other way round."""
+    if unit.kind not in {UnitKind.FORM, UnitKind.PAGE}:
+        return []
+    return _missing_texts(blueprint, unit, code) + _undesigned_figures(blueprint, unit, code)
 
 
 def _check_python(tools: ProjectTools, blueprint: Blueprint, unit: FileUnit) -> list[str]:
@@ -150,6 +167,19 @@ def _missing_texts(blueprint: Blueprint, unit: FileUnit, code: str) -> list[str]
             for text in labels
             if not re.search(rf"\blabel\s*[=:]\s*{{?\s*[\"'`]{re.escape(text)}[\"'`]", written)
         ),
+    ]
+
+
+def _undesigned_figures(blueprint: Blueprint, unit: FileUnit, code: str) -> list[str]:
+    """Figures and charts that nobody asked for, so no test would look at what they say."""
+    if unit.kind is not UnitKind.PAGE:
+        return []
+    page = next(page for page in blueprint.pages if page.name == unit.source)
+    designed = {widget.kind for widget in page.widgets}
+    return [
+        f"The design of this page has no {component}. Remove it and what only it needs."
+        for kind, component in _COMPONENT_OF.items()
+        if kind not in designed and re.search(rf"<{component}\b", code)
     ]
 
 

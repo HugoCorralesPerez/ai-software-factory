@@ -80,13 +80,13 @@ def _locate(item: OpinionDraft, sources: dict[str, str]) -> tuple[str, int] | No
     """File and line of the quote. A quote says better than a name which file it talks about."""
     first = [item.file] if item.file in sources else []
     for path in dict.fromkeys([*first, *sources]):
-        line = _find_line(sources[path], item.evidence)
+        line = find_line(sources[path], item.evidence)
         if line is not None:
             return path, line
     return None
 
 
-def _find_line(source: str, quote: str) -> int | None:
+def find_line(source: str, quote: str) -> int | None:
     """Line where a quote is, ignoring spaces. Something too short could be anywhere."""
     wanted = _squeezed(quote)
     if len(wanted) < 4:

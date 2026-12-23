@@ -72,6 +72,7 @@ stateDiagram-v2
   testing --> auditing
   auditing --> fixing: serious finding
   auditing --> documenting
+  documenting --> fixing: after a pause, a test fails
   documenting --> releasing
   releasing --> completed
   completed --> [*]

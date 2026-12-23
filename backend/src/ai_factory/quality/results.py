@@ -20,7 +20,7 @@ SUITE_TITLES = {
     SuiteName.BACKEND_STATIC: "Backend: lint and format",
     SuiteName.BACKEND: "Backend: unit and API tests",
     SuiteName.ACCEPTANCE: "Acceptance tests",
-    SuiteName.FRONTEND_STATIC: "Frontend: types, lint and format",
+    SuiteName.FRONTEND_STATIC: "Frontend: types, lint, format and design",
     SuiteName.FRONTEND: "Frontend: component tests",
     SuiteName.BUILD: "Frontend: production build",
     SuiteName.SMOKE: "Running application",

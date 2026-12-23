@@ -13,7 +13,7 @@ from ai_factory.workspace.tools import ProjectTools
 
 
 def run_everything(tools: ProjectTools, files: ProjectFiles, blueprint: Blueprint) -> Report:
-    report = Report(tuple(run_code_suites(tools, files)))
+    report = Report(tuple(run_code_suites(tools, files, blueprint)))
     tools.check_stop()
     return report.updated(run_application(tools, blueprint, report.suite(SuiteName.BUILD)))
 

@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from ai_factory.documents.design import FOLDERS, endpoints_table
 from ai_factory.documents.markdown import bullets, document, section, table
+from ai_factory.domain import naming
 from ai_factory.domain.blueprint import Blueprint
 from ai_factory.domain.requirements import RequirementsSpec
 from ai_factory.quality.acceptance import CriterionResult, Verdict
@@ -54,7 +55,37 @@ def interface_names(blueprint: Blueprint) -> set[str]:
     return names
 
 
-def user_guide(blueprint: Blueprint, guide: Guide) -> str:
+def picture_names(blueprint: Blueprint) -> dict[str, str]:
+    """Name of the screenshot of each page, by its title."""
+    return {page.title: naming.to_kebab(page.name) for page in blueprint.pages}
+
+
+def derived_guide(blueprint: Blueprint) -> Guide:
+    """What the contract already says about using the application. Dry, but true."""
+    tasks = []
+    for page in blueprint.pages:
+        entity = blueprint.entity(page.managed_resource) if page.managed_resource else None
+        if entity is None:
+            contents = ", ".join(f"**{widget.title}**" for widget in page.widgets)
+            tasks.append(GuideTask(page.purpose, page.title, [f"Open the page to see {contents}."]))
+            continue
+        lower = entity.label.lower()
+        one = naming.with_article(lower)
+        if entity.supports_create:
+            fields = ", ".join(f"**{item.label}**" for item in entity.fields)
+            steps = [f"Press **New {lower}**.", f"Fill in {fields}.", "Press **Save**."]
+            tasks.append(GuideTask(f"Add {one}", page.title, steps))
+        if entity.supports_update:
+            steps = [f"Press **Edit** in the row of the {lower}.", "Change it and press **Save**."]
+            tasks.append(GuideTask(f"Change {one}", page.title, steps))
+        if entity.supports_delete:
+            steps = [f"Press **Delete** in the row of the {lower}.", "Confirm with **Delete**."]
+            tasks.append(GuideTask(f"Remove {one}", page.title, steps))
+    return Guide(blueprint.summary, tasks, [])
+
+
+def user_guide(blueprint: Blueprint, guide: Guide, pictures: dict[str, str] | None = None) -> str:
+    seen = "\n\n".join(f"![{title}]({path})" for title, path in (pictures or {}).items())
     tasks = "\n\n".join(
         f"### {task.title}\n\nPage: **{task.page}**\n\n"
         + "\n".join(f"{number}. {step}" for number, step in enumerate(task.steps, start=1))
@@ -63,6 +94,7 @@ def user_guide(blueprint: Blueprint, guide: Guide) -> str:
     return document(
         f"{blueprint.app_name}: user guide",
         guide.introduction,
+        section("How it looks", seen),
         section("How to", tasks),
         section("Good to know", bullets(guide.good_to_know)),
     )
@@ -74,18 +106,15 @@ def readme(
     report: Report,
     criteria: Sequence[CriterionResult],
     provenance: Provenance,
-    *,
-    has_guide: bool,
 ) -> str:
     links = [
+        "[User guide](docs/USER_GUIDE.md)",
         "[Requirements](docs/REQUIREMENTS.md)",
         "[Architecture](docs/ARCHITECTURE.md)",
         "[Technical guide](docs/TECHNICAL.md)",
         "[Test report](docs/reports/TESTS.md)",
         "[Audit report](docs/reports/AUDIT.md)",
     ]
-    if has_guide:
-        links.insert(0, "[User guide](docs/USER_GUIDE.md)")
     return document(
         blueprint.app_name,
         blueprint.summary,

@@ -6,10 +6,10 @@ in its own short transaction. If the process dies, everything reported so far is
 
 import datetime as dt
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ai_factory.agents.profiles import PLATFORM
@@ -17,6 +17,7 @@ from ai_factory.domain.errors import NotFoundError
 from ai_factory.domain.states import RunActivity, RunState, TaskStatus, assert_transition
 from ai_factory.persistence.database import Database
 from ai_factory.persistence.models import (
+    Application,
     Approval,
     Artifact,
     Event,
@@ -51,8 +52,19 @@ class RunJournal:
         with self._database.read() as session:
             return _get_run(session, self.run_id)
 
-    def move_to(self, target: RunState, message: str, *, error: str | None = None) -> None:
-        """Change phase. Illegal transitions raise instead of being recorded."""
+    def move_to(
+        self,
+        target: RunState,
+        message: str,
+        *,
+        error: str | None = None,
+        resume_state: RunState | None = None,
+    ) -> None:
+        """Change phase. Illegal transitions raise instead of being recorded.
+
+        A run that ends without completing goes back, if resumed, to the phase where it stopped,
+        or to ``resume_state`` when the cause was in an earlier one.
+        """
         with self._database.write() as session:
             run = _get_run(session, self.run_id)
             current = RunState(run.state)
@@ -62,7 +74,8 @@ class RunJournal:
                 run.activity = RunActivity.FINISHED.value
                 run.finished_at = utcnow()
                 run.error = error
-                run.resume_state = None if target is RunState.COMPLETED else current.value
+                resumed = (resume_state or current).value
+                run.resume_state = None if target is RunState.COMPLETED else resumed
             level = {RunState.FAILED: "error", RunState.COMPLETED: "success"}.get(target, "info")
             data = {"from": current.value, "to": target.value}
             session.add(_event(self.run_id, "phase", message, level=level, data=data))
@@ -77,13 +90,9 @@ class RunJournal:
             if message:
                 session.add(_event(self.run_id, "activity", message, data={"to": activity.value}))
 
-    def add_active_time(self, seconds: float) -> None:
+    def set_active_time(self, seconds: float) -> None:
         with self._database.write() as session:
-            session.execute(
-                update(Run)
-                .where(Run.id == self.run_id)
-                .values(active_seconds=Run.active_seconds + seconds)
-            )
+            _get_run(session, self.run_id).active_seconds = seconds
 
     def next_iteration(self) -> int:
         with self._database.write() as session:
@@ -92,6 +101,11 @@ class RunJournal:
             return run.iteration
 
     # Events and documents ---------------------------------------------------------------------
+
+    def events(self) -> list[Event]:
+        with self._database.read() as session:
+            mine = select(Event).where(Event.run_id == self.run_id)
+            return list(session.scalars(mine.order_by(Event.seq)))
 
     def event(
         self,
@@ -111,16 +125,25 @@ class RunJournal:
             )
 
     def save_artifact(
-        self, kind: str, title: str, *, agent: str, data: dict[str, Any], markdown: str
+        self,
+        kind: str,
+        title: str,
+        *,
+        agent: str,
+        data: dict[str, Any],
+        markdown: str,
+        unfinished: bool = False,
     ) -> int:
-        """Store a new version of a document and return its number."""
+        """Store a new version of a document and return its number.
+
+        An ``unfinished`` document is version 0: it is stored to survive an interruption, it is
+        rewritten as it grows and it becomes version 1 when it is complete.
+        """
         with self._database.write() as session:
-            latest = session.scalar(
-                select(func.max(Artifact.version)).where(
-                    Artifact.run_id == self.run_id, Artifact.kind == kind
-                )
-            )
-            version = (latest or 0) + 1
+            of_this_kind = (Artifact.run_id == self.run_id, Artifact.kind == kind)
+            latest = session.scalar(select(func.max(Artifact.version)).where(*of_this_kind))
+            version = 0 if unfinished else (latest or 0) + 1
+            session.execute(delete(Artifact).where(*of_this_kind, Artifact.version == 0))
             session.add(
                 Artifact(
                     run_id=self.run_id,
@@ -132,9 +155,10 @@ class RunJournal:
                     markdown=markdown,
                 )
             )
-            message = f"{title} (version {version})" if version > 1 else title
-            info = {"kind": kind, "version": version}
-            session.add(_event(self.run_id, "artifact", message, agent=agent, data=info))
+            if not unfinished:
+                message = f"{title} (version {version})" if version > 1 else title
+                info = {"kind": kind, "version": version}
+                session.add(_event(self.run_id, "artifact", message, agent=agent, data=info))
         return version
 
     def artifact(self, kind: str) -> Artifact | None:
@@ -212,8 +236,10 @@ class RunJournal:
             if announce:
                 session.add(_task_event(self.run_id, task, status, error))
 
-    def reset_tasks(self, statuses: set[TaskStatus], *, reason: str) -> int:
-        """Send tasks back to pending, for example after an interruption."""
+    def change_tasks(
+        self, statuses: set[TaskStatus], target: TaskStatus, *, reason: str, error: str = ""
+    ) -> int:
+        """Move every task in some statuses to another one, for example after an interruption."""
         with self._database.write() as session:
             tasks = session.scalars(
                 select(Task).where(
@@ -221,12 +247,13 @@ class RunJournal:
                 )
             ).all()
             for task in tasks:
-                task.status = TaskStatus.PENDING.value
-                task.finished_at = None
-                task.error = None
+                task.status = target.value
+                task.finished_at = utcnow() if target.is_settled else None
+                task.error = error or None
             if tasks:
                 keys = ", ".join(task.key for task in tasks)
-                session.add(_event(self.run_id, "task", f"{keys} back to pending: {reason}"))
+                message = f"{keys} {target.value}: {reason}"
+                session.add(_event(self.run_id, "task", message))
             return len(tasks)
 
     # Evidence ---------------------------------------------------------------------------------
@@ -306,6 +333,16 @@ class RunJournal:
                 )
             )
 
+    def latest_hashes(self) -> dict[str, tuple[str, str]]:
+        """Origin and digest of the last known content of every file of the project."""
+        with self._database.read() as session:
+            rows = session.execute(
+                select(FileChange.path, FileChange.origin, FileChange.content_hash)
+                .where(FileChange.run_id == self.run_id)
+                .order_by(FileChange.id)
+            )
+            return {path: (origin, content_hash) for path, origin, content_hash in rows}
+
     def test_run(self, run: TestRun, cases: Sequence[TestCase]) -> str:
         run.run_id = self.run_id
         run.finished_at = utcnow()
@@ -348,19 +385,33 @@ class RunJournal:
                 )
             )
 
-    def replace_findings(self, agent: str, findings: Sequence[Finding]) -> None:
-        """Store the findings of an audit. Earlier ones that are gone count as fixed."""
+    def replace_findings(
+        self, agent: str, findings: Sequence[Finding], *, keep: Collection[str] = ()
+    ) -> None:
+        """Compare an audit with the previous one of the same agent.
+
+        A finding that persists stays open, one that is gone counts as fixed and the rest are new.
+        Findings whose source is in ``keep`` were not checked this time and stay as they were.
+        """
         with self._database.write() as session:
-            session.execute(
-                update(Finding)
-                .where(
-                    Finding.run_id == self.run_id, Finding.agent == agent, Finding.status == "open"
+            earlier = session.scalars(
+                select(Finding).where(
+                    Finding.run_id == self.run_id,
+                    Finding.agent == agent,
+                    Finding.status == "open",
+                    Finding.source.not_in(keep),
                 )
-                .values(status="fixed")
             )
+            known = {(f.source, f.title, f.path): f for f in earlier}
             for finding in findings:
-                finding.run_id = self.run_id
-            session.add_all(findings)
+                persistent = known.pop((finding.source, finding.title, finding.path), None)
+                if persistent is None:
+                    finding.run_id = self.run_id
+                    session.add(finding)
+                else:
+                    persistent.line, persistent.evidence = finding.line, finding.evidence or ""
+            for finding in known.values():
+                finding.status = "fixed"
 
     def open_findings(self) -> list[Finding]:
         with self._database.read() as session:
@@ -371,6 +422,13 @@ class RunJournal:
                     .order_by(Finding.id)
                 )
             )
+
+    def application(self, application: Application) -> None:
+        """Store the package of the run. A later release of the same run replaces it."""
+        with self._database.write() as session:
+            session.execute(delete(Application).where(Application.run_id == self.run_id))
+            application.run_id = self.run_id
+            session.add(application)
 
     # Approvals --------------------------------------------------------------------------------
 

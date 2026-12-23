@@ -153,7 +153,7 @@ PROFILES: dict[AgentRole, AgentProfile] = {
                 "Every executed test reports its real outcome",
                 "Criteria without a passing test are reported as unverified",
             ),
-            write_scopes=("backend/tests/acceptance/*.py", "backend/tests/acceptance/*.json"),
+            write_scopes=("backend/tests/acceptance/*.py",),
         ),
         AgentProfile(
             role=AgentRole.CODE_REVIEWER,
@@ -190,7 +190,7 @@ PROFILES: dict[AgentRole, AgentProfile] = {
                 "Commands, endpoints and files mentioned in the documents exist",
                 "Known limitations are included",
             ),
-            write_scopes=("README.md", "docs/*.md"),
+            write_scopes=("README.md", "docs/*.md", "docs/pictures/*.png"),
         ),
         AgentProfile(
             role=AgentRole.RELEASE_MANAGER,

@@ -20,8 +20,10 @@ def audit_security(
     requirements: RequirementsSpec,
     *,
     built: bool,
+    read: bool = True,
     task_id: str | None = None,
 ) -> Audit:
+    """Run every automatic check and, unless told otherwise, have the model read the code."""
     tools = bench.tools.for_task(task_id)
     known = tools.toolchain.manifest.advisories
     audit = static_checks(tools, bench.files).joined(advisories(known))
@@ -31,7 +33,7 @@ def audit_security(
         reason = "The production build failed, so the application could not be started"
         check = Check("Attacks on the running application", CheckStatus.NOT_RUN, reason)
         audit = audit.joined(Audit([check]))
-    return audit.joined(_read(bench, blueprint, requirements, task_id))
+    return audit.joined(_read(bench, blueprint, requirements, task_id)) if read else audit
 
 
 def _read(

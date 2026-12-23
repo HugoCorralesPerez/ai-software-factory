@@ -13,6 +13,7 @@ from ai_factory.agents.profiles import PLATFORM, profile_of
 from ai_factory.domain.errors import NotFoundError, PermissionDeniedError
 
 MAX_FILE_BYTES = 200_000
+MAX_PICTURE_BYTES = 2_000_000
 _MAX_DIFF_LINES = 2000
 
 # Links to the toolchain, caches and local data are not part of the project.
@@ -89,6 +90,18 @@ class ProjectFiles:
         target.write_text(content, encoding="utf-8")
         return _describe(path, before, content, author)
 
+    def add_picture(self, path: str, source: Path, *, author: str) -> Change:
+        """Copy a screenshot into the project."""
+        target = self.resolve(path)
+        self._authorise(path, author)
+        if target.suffix != ".png" or source.stat().st_size > MAX_PICTURE_BYTES:
+            raise PermissionDeniedError(f"'{path}' is not a picture that can be stored")
+        content = source.read_bytes()
+        action = "modified" if target.is_file() else "created"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content)
+        return Change(path, action, author, hashlib.sha256(content).hexdigest(), "", 0, 0)
+
     def describe(self, path: str, before: str | None, *, author: str) -> Change | None:
         """What changed in a file since ``before``, including what a formatter did."""
         after = self.read(path)
@@ -116,6 +129,14 @@ class ProjectFiles:
         """Make files immutable. Used for tests, so that code has to adapt to them."""
         for path in paths:
             self._locked[path] = digest(self.read(path))
+
+    def lock_as(self, known: dict[str, str]) -> None:
+        """Lock files whose right digest was recorded earlier, for example before a restart."""
+        self._locked.update(known)
+
+    @property
+    def locked(self) -> int:
+        return len(self._locked)
 
     def unlock(self, path: str) -> None:
         self._locked.pop(path, None)

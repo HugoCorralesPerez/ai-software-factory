@@ -2,13 +2,15 @@
 
 import datetime as dt
 from collections.abc import Sequence
+from typing import Any
 
 from ai_factory.agents.profiles import display_name
 from ai_factory.documents.markdown import bullets, document, plural, section, table
+from ai_factory.domain.requirements import RequirementsSpec
 from ai_factory.persistence.models import Event, Finding, FixAttempt, Run
 from ai_factory.quality.acceptance import AcceptancePlan, CriterionResult, Verdict
-from ai_factory.quality.audit import OPINION, Check
-from ai_factory.quality.results import SUITE_TITLES, CaseStatus, Report
+from ai_factory.quality.audit import OPINION
+from ai_factory.quality.results import SUITE_TITLES, CaseStatus, Report, SuiteResult
 
 _VERDICTS = {
     Verdict.VERIFIED: "verified",
@@ -52,6 +54,49 @@ def test_report(
         section("Tests that fail", failures),
         section("Tests that were corrected", _revisions(plan)),
         section("Corrections of the code", fixes_table(attempts)),
+    )
+
+
+def suite_data(suite: SuiteResult) -> dict[str, Any]:
+    """Summary of a suite for the database and the interface."""
+    return {
+        "name": suite.name.value,
+        "title": SUITE_TITLES[suite.name],
+        "status": suite.status.value,
+        "reason": suite.reason,
+        "passed": suite.count(CaseStatus.PASSED),
+        "failed": suite.count(CaseStatus.FAILED),
+        "skipped": suite.count(CaseStatus.SKIPPED),
+        "coverage": suite.coverage,
+        "duration_ms": suite.duration_ms,
+    }
+
+
+def acceptance_document(plan: AcceptancePlan, requirements: RequirementsSpec) -> str:
+    """How each criterion will be proved, decided before anything was tested."""
+    rows = []
+    for criterion in requirements.acceptance_criteria:
+        draft = plan.drafts.get(criterion.requirement_id)
+        proofs = []
+        if draft is not None:
+            proofs += [f"API: {s.title}" for s in draft.scenarios if s.criterion == criterion.id]
+            proofs += [
+                f"Interface: {test}"
+                for item in draft.interface
+                if item.criterion == criterion.id
+                for test in item.tests
+            ]
+            proofs += [
+                f"Not automatic: {item.reason}"
+                for item in draft.manual
+                if item.criterion == criterion.id
+            ]
+        rows.append((criterion.id, criterion.sentence, "; ".join(proofs) or "Pending"))
+    return document(
+        "Acceptance tests",
+        "API proofs run against the real backend and its database. Interface proofs run with "
+        "simulated answers and again in a browser with the real server.",
+        table(["Id", "Criterion", "How it is proved"], rows),
     )
 
 
@@ -104,7 +149,7 @@ def fixes_table(attempts: Sequence[FixAttempt]) -> str:
     )
 
 
-def audit_report(checks: Sequence[Check], findings: Sequence[Finding]) -> str:
+def audit_report(checks: Sequence[dict[str, str]], findings: Sequence[Finding]) -> str:
     facts = [f for f in findings if f.source != OPINION]
     opinions = [f for f in findings if f.source == OPINION]
     return document(
@@ -118,7 +163,7 @@ def audit_report(checks: Sequence[Check], findings: Sequence[Finding]) -> str:
             "Checks",
             table(
                 ["Check", "Result", "Detail"],
-                [(c.name, c.status.value.replace("_", " "), c.detail or "-") for c in checks],
+                [(c["name"], c["status"].replace("_", " "), c["detail"] or "-") for c in checks],
             ),
         ),
         section("Findings of the tools", _findings(facts) or "None."),

@@ -36,7 +36,7 @@ def test_the_analyst_must_cover_every_item_of_the_specification(
     spec = product_analyst.analyse(make_bench(database, provider, tmp_path), BRIEF)
     complaint = provider.requests[1].messages[-1].content
     assert "'See how much was spent on books each month' and no requirement covers it" in complaint
-    assert "appears more than once" in complaint
+    assert "Write at least 2 different things" in complaint
     assert [c.id for c in spec.acceptance_criteria] == ["AC-1.1", "AC-1.2", "AC-2.1"]
     assert spec.acceptance_criteria[0].sentence == (
         "Given an author called Ursula, when the librarian registers a book of 12.50, "
@@ -54,19 +54,18 @@ def test_the_specification_is_quoted_and_never_rewritten(
     assert "<customer_comment>\nAdd loans\n</customer_comment>" in prompt
 
 
-def test_how_it_is_built_is_not_a_requirement(database: Database, tmp_path: Path) -> None:
+def test_what_is_repeated_or_about_the_code_is_left_out(database: Database, tmp_path: Path) -> None:
     about_tests = PRODUCT.functional[1].model_copy(update={"title": "Include automated tests"})
-    confused = PRODUCT.model_copy(update={"functional": [*PRODUCT.functional, about_tests]})
+    again = PRODUCT.functional[0].model_copy(update={"title": PRODUCT.functional[0].title.upper()})
+    confused = PRODUCT.model_copy(update={"functional": [*PRODUCT.functional, about_tests, again]})
     in_the_browser = QUALITY.ambiguities[0].model_copy(
         update={"assumption": "Data is stored in the local storage of the browser."}
     )
     wrong = QUALITY.model_copy(update={"ambiguities": [in_the_browser]})
-    provider = ScriptedProvider([d.model_dump_json() for d in (confused, PRODUCT, wrong, QUALITY)])
+    provider = ScriptedProvider([d.model_dump_json() for d in (confused, wrong, QUALITY)])
     brief = ProjectBrief(name="Library", specification=f"{SPECIFICATION}* Automated tests.\n")
     spec = product_analyst.analyse(make_bench(database, provider, tmp_path), brief)
-    complaints = [provider.requests[turn].messages[-1].content for turn in (1, 3)]
-    assert "'Include automated tests' is about how the application is built" in complaints[0]
-    assert "never in the browser" in complaints[1]
+    assert "never in the browser" in provider.requests[2].messages[-1].content
     assert [item.title for item in spec.functional] == [i.title for i in PRODUCT.functional]
 
 

@@ -18,6 +18,7 @@ from ai_factory.security.injection import as_data
 ROLE = AgentRole.PRODUCT_ANALYST
 
 _LIST_ITEM = re.compile(r"^\s*(?:[*\-•·]|\d+[.)])\s+(.+)$", re.MULTILINE)
+_FEWEST = 2
 _ABOUT_THE_CODE = re.compile(
     r"\b(?:(?:automated|unit|integration|end-to-end|e2e)\s+tests?|test\s+suite|code\s+quality|"
     r"source\s+code|tech(?:nology)?\s+stack|react|typescript|fastapi|sqlite)\b",
@@ -52,6 +53,7 @@ def analyse(
         ProductDraft,
         lambda draft: review_product(draft, brief.specification),
     )
+    product = tidied(product)
     listed = "\n".join(f"- {item.title}: {item.description}" for item in product.functional)
     quality = ask_structured(
         bench.gateway,
@@ -108,7 +110,7 @@ def _customer_text(brief: ProjectBrief, feedback: str) -> str:
 
 
 def review_product(draft: ProductDraft, specification: str) -> list[str]:
-    """Nothing the customer listed may be lost, and nothing may appear twice."""
+    """Nothing the customer listed may be lost."""
     texts = [
         " ".join(
             [item.title, item.description]
@@ -121,18 +123,27 @@ def review_product(draft: ProductDraft, specification: str) -> list[str]:
         for capability in requested_capabilities(specification)
         if not any(covers(text, capability) for text in texts)
     ]
-    issues += [
-        f"'{item.title}' is about how the application is built, not about something people do with "
-        "it. Leave it out: the qualities of the application come in the next step."
-        for item in draft.functional
-        if _ABOUT_THE_CODE.search(item.title)
-    ]
-    titles = [item.title.lower() for item in draft.functional]
-    issues += [
-        f"The requirement '{title}' appears more than once."
-        for title in sorted({t for t in titles if titles.count(t) > 1})
-    ]
+    if len(tidied(draft).functional) < _FEWEST:
+        issues.append(
+            f"Write at least {_FEWEST} different things that people do with the application. Its "
+            "qualities, such as tests or a responsive design, come in the next step."
+        )
     return issues
+
+
+def tidied(draft: ProductDraft) -> ProductDraft:
+    """Without what is repeated, and without what is about the code and not about its users.
+
+    Leaving it out is the only right answer, so there is no need to ask for the document again.
+    """
+    seen: set[str] = set()
+    kept = []
+    for item in draft.functional:
+        title = item.title.lower()
+        if title not in seen and not _ABOUT_THE_CODE.search(title):
+            kept.append(item)
+        seen.add(title)
+    return draft.model_copy(update={"functional": kept})
 
 
 def requested_capabilities(specification: str) -> list[str]:

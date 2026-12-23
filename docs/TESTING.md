@@ -13,7 +13,7 @@ run, it says why and counts as not passed.
 | Backend: lint and format | `ruff check`, `ruff format` | No obvious mistakes, one style |
 | Backend: unit and API tests | `pytest` with coverage | The API respects its contract: validation, filters, conflicts, unknown records, reports |
 | Acceptance tests | `pytest` | The figures and rules of the requirements, with their example values |
-| Frontend: types, lint, format and design | `tsc`, `oxlint`, `prettier`, own checks | The interface compiles, one style; every page has the titles, controls and charts of the design, and no others |
+| Frontend: types, style and design | `tsc`, `oxlint`, `prettier`, own checks | The interface compiles, one style; every page has the titles, controls and charts of the design, and no others |
 | Frontend: component tests | `vitest` with coverage | Each page against a simulated API: loading, empty, errors, forms, navigation |
 | Frontend: production build | `vite build` | It can be compiled for production |
 | Running application | The real server with the compiled interface | It starts, serves every address and keeps its data after a restart |

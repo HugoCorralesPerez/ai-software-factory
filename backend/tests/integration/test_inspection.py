@@ -41,6 +41,8 @@ BACKEND_DEFECTS = [
     ("models/books.py", '__table_args__ = (UniqueConstraint("title", "author_id"),)', "", "UniqueConstraint on author_id, title"),
     ("models/books.py", 'ForeignKey("authors.id"), index=True', "index=True", "author_id must reference authors.id"),
     ("models/authors.py", "(String(120), unique=True)", "(String(120))", "name must be unique"),
+    ("models/books.py", "Numeric(12, 2)", "String(12, 2)", "price holds a decimal: its type must be Numeric(12, 2)"),
+    ("models/books.py", "acquired_on: Mapped[dt.date]", "acquired_on: Mapped[dt.datetime]", "acquired_on holds a date"),
     ("schemas/books.py", "    author_id: int\n", "", "Missing fields: author_id"),
     ("schemas/books.py", "from_attributes=True", "str_strip_whitespace=True", "from_attributes"),
     ("schemas/authors.py", "country: str | None = Field(default=None, max_length=60)", "country: str", "country must be optional"),

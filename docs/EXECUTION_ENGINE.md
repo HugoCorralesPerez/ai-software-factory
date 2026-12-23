@@ -12,6 +12,9 @@ stores where it leads. It keeps nothing in memory that matters:
 - If the documents or files of a phase already exist, they are not made again.
 - A task that was half done when the process died goes back to *pending*. Files that had already been
   accepted are recognised by their digest and kept.
+- When development continues after a pause, accepted files are checked again. If the platform was
+  updated and one of them would not pass today, its task is opened again, because the files that use
+  it would fail and their authors would get the blame.
 
 A run is worked on by one thread. By default the platform works on one run at a time and the others
 wait in a queue, because a local model and a browser already use most of a laptop. Both numbers can

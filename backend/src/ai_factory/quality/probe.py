@@ -26,6 +26,38 @@ sys.path.insert(0, ".")
 Request = dict[str, Any]
 
 
+def _wrong_column(column: Any, kind: str) -> str | None:
+    """A table with a wrong type breaks the files that use it, and their authors get the blame."""
+    import datetime as dt
+    from decimal import Decimal
+
+    from sqlalchemy.dialects import sqlite
+    from sqlalchemy.types import NullType
+
+    if isinstance(column.type, NullType):
+        return None  # a reference takes its type from the other table
+    stored, spelled = {
+        "string": (str, "String(<max length>)"),
+        "text": (str, "Text"),
+        "integer": (int, "Integer"),
+        "decimal": (Decimal, "Numeric(12, 2)"),
+        "boolean": (bool, "Boolean"),
+        "date": (dt.date, "Date"),
+        "datetime": (dt.datetime, "DateTime"),
+        "month": (str, "String(7)"),
+        "enum": (str, "String(40)"),
+        "reference": (int, "Integer"),
+    }[kind]
+    try:
+        found = column.type.python_type
+        column.type.compile(dialect=sqlite.dialect())
+    except Exception:
+        found = None
+    if found is stored or (stored is str and found is not None and issubclass(found, str)):
+        return None
+    return f"Column {column.name} holds a {kind}: its type must be {spelled}, not {column.type!r}."
+
+
 def check_model(module: Any, request: Request) -> list[str]:
     from sqlalchemy import UniqueConstraint
 
@@ -50,6 +82,8 @@ def check_model(module: Any, request: Request) -> list[str]:
         rule = expected.get(column.name)
         if rule is None or column.name == "id":
             continue
+        if wrong := _wrong_column(column, rule["type"]):
+            problems.append(wrong)
         if bool(column.nullable) != rule["nullable"]:
             wanted = "optional (nullable)" if rule["nullable"] else "required (not nullable)"
             problems.append(f"Column {column.name} must be {wanted}.")

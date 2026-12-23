@@ -12,10 +12,12 @@ from ai_factory.domain.states import RunState, TaskStatus
 from ai_factory.generator.scaffold import GeneratedFile, derived_files, template_files
 from ai_factory.orchestrator.context import RunContext, Step
 from ai_factory.persistence.models import Task
+from ai_factory.quality.inspection import check_file, check_source
 from ai_factory.workspace.files import digest
 
 
 def develop(ctx: RunContext) -> Step:
+    _reopen_outdated_tasks(ctx)
     _run_tasks(ctx, _DO)
     tasks = ctx.journal.tasks(phase=RunState.DEVELOPING.value)
     unfinished = [task for task in tasks if not TaskStatus(task.status).satisfies_dependents]
@@ -25,6 +27,36 @@ def develop(ctx: RunContext) -> Step:
         message = f"{plural(len(unfinished), 'task')} could not be finished"
         return Step(RunState.FAILED, message, error=f"{message}. {reasons}")
     return Step(RunState.TESTING, "The code is written. Now it has to prove that it works")
+
+
+def _reopen_outdated_tasks(ctx: RunContext) -> None:
+    """After a pause the platform may be a newer version, with stricter checks than yesterday.
+
+    A wrong file that was accepted then makes the files that use it fail, whoever writes them.
+    """
+    for task in ctx.journal.tasks(phase=RunState.DEVELOPING.value):
+        ctx.stop.check()
+        if task.status != TaskStatus.UNVERIFIED.value:
+            continue
+        if outdated := [path for path in task.files if not _would_be_accepted(ctx, task, path)]:
+            ctx.journal.set_task_status(task.id, TaskStatus.PENDING)
+            ctx.journal.event(
+                "task",
+                f"{task.key} is open again: {', '.join(outdated)} does not pass the checks now",
+                level="warning",
+                agent=task.agent,
+                task_id=task.id,
+            )
+
+
+def _would_be_accepted(ctx: RunContext, task: Task, path: str) -> bool:
+    files, unit = ctx.bench.files, ctx.project.unit(path)
+    if not files.exists(path):
+        return False
+    tools = ctx.bench.tools.for_task(task.id)
+    return not (
+        check_source(unit, files.read(path)) or check_file(tools, ctx.project.blueprint, unit)
+    )
 
 
 def _run_tasks(ctx: RunContext, do: Callable[[RunContext, Task], str]) -> None:
@@ -152,7 +184,12 @@ def _write_files(ctx: RunContext, task: Task) -> str:
     written = []
     for path in task.files:
         recorded = known.get(path)
-        if recorded and bench.files.exists(path) and digest(bench.files.read(path)) == recorded[1]:
+        if (
+            recorded
+            and bench.files.exists(path)
+            and digest(bench.files.read(path)) == recorded[1]
+            and _would_be_accepted(ctx, task, path)
+        ):
             continue  # accepted before an interruption or an earlier attempt
         original = bench.files.read(path) if bench.files.exists(path) else None
         try:

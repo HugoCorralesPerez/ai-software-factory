@@ -37,6 +37,7 @@ def _model_contract(blueprint: Blueprint, entity: Entity) -> dict[str, Any]:
     for field in entity.fields:
         target = blueprint.entity(field.references) if field.references else None
         columns[field.name] = {
+            "type": field.type.value,
             "nullable": not field.required,
             "unique": field.unique,
             "target": f"{target.resource}.id" if target else None,

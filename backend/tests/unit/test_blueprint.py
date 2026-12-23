@@ -115,11 +115,24 @@ def test_problems_only_the_author_can_solve_are_reported(bad: FieldDraft, fragme
     assert any(fragment in issue for issue in review.issues)
 
 
-def test_a_choice_on_the_screen_is_not_something_to_store() -> None:
+@pytest.mark.parametrize(
+    ("looked_at", "complaint"),
+    [
+        (entity("Month", field("month", "month")), "only holds a month"),
+        (entity("SpendingChart", field("amount", "decimal")), "works out from the other records"),
+        (entity("Balance", field("amount", "decimal")), "works out from the other records"),
+    ],
+)
+def test_what_people_only_look_at_is_not_stored(looked_at: EntityDraft, complaint: str) -> None:
     budget = entity("Budget", field("month", "month"), field("amount", "decimal"))
-    _, review = review_entities(budget, entity("Month", field("month", "month")))
+    _, review = review_entities(budget, looked_at)
     assert len(review.issues) == 1
-    assert review.issues[0].startswith("Entity 'Month' only holds a month.")
+    assert complaint in review.issues[0]
+
+
+def test_a_summary_that_somebody_writes_is_stored() -> None:
+    _, review = review_entities(entity("BookSummary", field("content", "text")))
+    assert review.ok
 
 
 def test_circular_references_are_rejected() -> None:

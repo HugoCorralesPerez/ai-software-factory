@@ -93,7 +93,7 @@ testpaths = ["tests"]
 addopts = "-q --strict-markers --strict-config"
 markers = [
   "sandbox: executes real processes inside an isolation backend",
-  "toolchain: needs the pinned application toolchain (ai-factory toolchain build)",
+  "toolchain: needs the pinned application toolchain (ai-factory setup)",
   "docker: needs a reachable Docker daemon",
   "browser: needs the Playwright Chromium build",
 ]

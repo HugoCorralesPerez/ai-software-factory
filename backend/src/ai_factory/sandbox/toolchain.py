@@ -90,7 +90,7 @@ class ToolchainManager:
         if not manifest.exists():
             raise ToolchainMissingError(
                 "The dependencies of generated applications are not installed. "
-                "Run 'ai-factory toolchain build'."
+                "Run 'ai-factory setup'."
             )
         return Toolchain(
             root=self.root,

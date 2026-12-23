@@ -103,6 +103,11 @@ class SandboxCapabilities:
     resources: str
     limitations: tuple[str, ...]
 
+    @property
+    def summary(self) -> str:
+        """One paragraph for a person."""
+        return f"{self.backend.capitalize()}. Files: {self.filesystem}. Network: {self.network}."
+
 
 class SandboxProcess(Protocol):
     """A program left running, such as the server of a generated application."""

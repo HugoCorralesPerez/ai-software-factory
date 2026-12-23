@@ -35,9 +35,9 @@ _MAX_LINKS = 64  # a cycle of links cannot loop forever
 
 CAPABILITIES = SandboxCapabilities(
     backend="seatbelt",
-    filesystem="Only the project and the pinned toolchain are readable; writes only where allowed",
-    network="Blocked, including DNS. A server may use one assigned port on localhost",
-    resources="Time, CPU, memory, processes, file size and output are limited",
+    filesystem="only the project and the pinned toolchain are readable, writes only where allowed",
+    network="blocked, DNS included, except one assigned port on localhost for a server",
+    resources="time, CPU, memory, processes, file size and output are limited",
     limitations=(
         "Shares the kernel with the host: weaker than a virtual machine against kernel exploits",
         "Memory is enforced by a watchdog that samples ten times per second, not by the kernel",

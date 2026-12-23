@@ -15,7 +15,7 @@ Updated on 2026-12-23. Version 0.1.0, **not tagged yet**: the acceptance criteri
 | 6. QA engine | Done | Eight suites, correction loop, audit |
 | 7. Interface | Done | The eight sections, with the live state of the runs |
 | 8. End-to-end demonstration | **In progress** | See below |
-| 9. GitHub preparation | **In progress** | Documents written. Missing: screenshots, changelog, results of the demonstration |
+| 9. GitHub preparation | **In progress** | Documents written. Missing: screenshots and the results of the demonstration |
 | 10. Final audit | Pending | |
 
 ## What is verified
@@ -46,7 +46,7 @@ has to be a new one**, from the beginning.
    it following its own README.
 5. Take the screenshots with `scripts/take-screenshots.py` (never executed yet), and write the results
    in `README.md` and `docs/DEMO.md`.
-6. `CHANGELOG.md` and release notes.
+6. Give the changelog its version and date, and write the release notes.
 7. Check the 18 acceptance criteria one by one. Only then, the local tag `v0.1.0`.
 
 ## Not verified

@@ -160,14 +160,42 @@ All of them come from the real application, with the history of the run describe
 | ![Dashboard](docs/assets/dashboard.png) **Dashboard** | ![New project](docs/assets/new-project.png) **New project** |
 | ![Architecture of a run](docs/assets/architecture.png) **Architecture designed in a run** | ![Tasks and dependencies](docs/assets/tasks.png) **Tasks and dependencies** |
 | ![Agents](docs/assets/agents.png) **Agents** | ![Testing center](docs/assets/testing.png) **Testing center** |
-| ![Results of a run](docs/assets/results.png) **Release gates, corrections and audit** | ![Generated application](docs/assets/application.png) **An application made by the factory** |
+| ![Results of a run](docs/assets/results.png) **Release gates, corrections and audit** | ![Generated application](docs/assets/application.png) **The application made in that run**, with sample data typed for the picture |
 
 ## End-to-end demonstration
 
-> **Pending.** The recorded run is not finished yet, so there are no results to show here. See
-> [PROJECT_STATUS.md](PROJECT_STATUS.md).
+The factory builds a personal finance manager from [a short text](docs/DEMO.md). These are the results
+of the recorded run, made on 2026-12-23 on a MacBook Air M5 with 16 GB and the local model
+`ornith-1.5:9b`:
 
-The factory builds a personal finance manager from a short text. [How to repeat it](docs/DEMO.md).
+| | |
+|---|---|
+| Result | **Completed.** The seven release gates passed |
+| Work | 1 h 31 min, 1 h 22 min of them waiting for the model |
+| Design | 14 functional requirements, 42 acceptance criteria, 3 tables, 3 reports, 5 pages |
+| Code | 124 files: 42 from the template, 48 derived from the contract, 34 with content from the model |
+| Answers of the model | 116, of which 37 were sent back because they broke a rule |
+| Last round of tests | 192 of 192. Coverage: 96 % of the backend, 85 % of the interface |
+| Acceptance criteria | 38 of 42 proved. The other four are listed as *not verified* in the README of the application |
+| Corrections | Two pages. One needed three attempts |
+| Audit | 13 checks passed. 14 opinions of the model stay open, as opinions |
+
+The package was then unpacked in another folder, without the factory. It installed, started, stored
+data and passed its own 148 tests.
+
+Three things that this table does not say:
+
+- **It was not a run without interruptions.** It was also the test of the platform: when it showed a
+  weakness, the platform was corrected and restarted, 14 times, and the run went on from where it
+  was. Nobody edited the generated code. A whole run with the final version, without touching
+  anything, has not been made yet.
+- **A person still finds things.** Looking at the pictures showed a chart that said "Invalid Date" and
+  that 191 tests had accepted. Now there is a check for that, and the correction loop solved it. One
+  defect is still there: the report of spending counts one expense in the categories that have none.
+- **The model that reviews exaggerates.** Of the eight problems that it called serious, two were real
+  and got corrected. The other six were wrong: they were checked by hand, one by one.
+
+[How to repeat it, and the whole story](docs/DEMO.md).
 
 ## Installation
 
@@ -312,12 +340,14 @@ protect from. To report a problem, see [SECURITY.md](SECURITY.md).
 - **One technology stack.** React, TypeScript, FastAPI and SQLite.
 - **macOS only** for running generated code. On other systems the platform opens but refuses to
   execute applications: it does not pretend an isolation that it does not have.
-- **It takes time.** A run with a local model lasts from many minutes to more than an hour on a laptop.
+- **It takes time.** The recorded run needed an hour and a half with a local model on a laptop.
 - **A small model makes mistakes.** The tests find many of them and the loop corrects some. A run can
   end as failed, and running it again gives a different application.
 - **Tests prove what they test.** A misunderstanding in the requirements is tested as faithfully as
   a success. That is what the optional review is for.
 - **The audit is automatic.** It is not a penetration test and it certifies nothing.
+- **What was not designed is not tested.** The suites compare the application with its contract. They
+  do not know that a figure that nobody described is wrong.
 - **Hosted providers were only tested against a simulated server**, not against the real services.
 
 ## Roadmap

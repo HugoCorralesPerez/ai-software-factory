@@ -1,6 +1,6 @@
 # Project status
 
-Updated on 2026-12-23. Version 0.1.0, **not tagged yet**: the acceptance criteria are not all verified.
+Updated on 2026-12-23. Version 0.1.0.
 
 ## By phase
 
@@ -8,58 +8,58 @@ Updated on 2026-12-23. Version 0.1.0, **not tagged yet**: the acceptance criteri
 |---|---|---|
 | 0. Research | Done | [Decisions](docs/architecture/README.md) |
 | 1. Foundation | Done | API, database, migrations, command line |
-| 2. Orchestration | Done | State machine, queue, recovery, limits. A real run survived several restarts of the platform |
+| 2. Orchestration | Done | State machine, queue, recovery, limits. A real run survived 14 restarts of the platform |
 | 3. Agents | Done | Ten roles with permissions. Used with a real local model |
 | 4. Code generation | Done | Contract first: template, derived code, and files written by agents |
 | 5. Sandbox | Done | Tests that try to escape from it |
 | 6. QA engine | Done | Eight suites, correction loop, audit |
 | 7. Interface | Done | The eight sections, with the live state of the runs |
-| 8. End-to-end demonstration | **In progress** | See below |
-| 9. GitHub preparation | **In progress** | Documents written. Missing: screenshots and the results of the demonstration |
-| 10. Final audit | Pending | |
+| 8. End-to-end demonstration | Done | [A recorded run](docs/DEMO.md#a-recorded-run), completed and used outside the factory |
+| 9. GitHub preparation | Done | Documents, workflow and real pictures. Nothing has been published |
+| 10. Final audit | Done | The table below |
 
-## What is verified
+## Acceptance criteria
 
-- Unit tests of the backend, style and types pass (last commit).
-- `scripts/setup.sh` and `scripts/start.sh` work from a clean copy of the repository.
-- Component tests and build of the interface passed. It has not changed since.
-- The 128 integration tests pass on this computer: the sandbox, the suites, the correction loop, and
-  whole runs up to the package with a scripted model (2026-12-23).
-- The finance application was built once, file by file, with the local model `ornith-1.5:9b`, and
-  passed the eight suites. That was a test bench, not a run of the platform.
-
-## The demonstration
-
-The first real run was a trial. The model analysed the text, designed the application and wrote it, the
-suites found 32 failures, and the correction loop solved the first ones. It was cancelled on purpose:
-every weakness that it showed (seven of the platform, one of the design) is corrected in the code.
-
-The second run failed in the analysis: the model wrote one requirement twice in its four attempts, and
-the platform sent the whole document back each time. Now it leaves the repetition out by itself.
-
-The run that will be published is the fourth one, from the beginning, started on 2026-12-23 at 20:29:
-`run_01maj61pjhpk34zsje`. Its results will be written in the README, whatever they are.
-
-While it was testing, the platform was corrected and restarted several times, because the QA Engineer
-was accepting tests of the interface as proof of what the API does. The run goes on by itself after
-each restart, and the proofs that would not be accepted now are written again.
-
-The three before it were useful to correct the platform, and they are still in the history of the
-project. The first was cancelled during the corrections, the second failed because one requirement
-was repeated, and the third was cancelled while it was developing: its design asked people to type
-the number of a category, and no rule noticed. Now there is one.
-
-## Next steps, in order
-
-1. Let the fourth run end. If it fails, correct the platform and resume it.
-2. Unpack its package outside the factory and start it following its own README.
-3. Take the screenshots with `scripts/take-screenshots.py` (never executed yet), and write the results
-   in `README.md` and `docs/DEMO.md`.
-4. Give the changelog its version and date, and write the release notes.
-5. Check the 18 acceptance criteria one by one. Only then, the local tag `v0.1.0`.
+| # | Criterion | State | How it was verified |
+|---|---|---|---|
+| 1 | The platform starts locally | Verified | `scripts/setup.sh` and `scripts/start.sh` in a clean copy of the repository |
+| 2 | A specification can be entered | Verified | Four real runs. The form of the interface has its own tests |
+| 3 | It generates requirements | Verified | 14 requirements and 42 criteria in the recorded run |
+| 4 | It proposes an architecture | Verified | Data model, API, reports, pages, decisions and risks |
+| 5 | It plans tasks | Verified | 19 tasks with dependencies |
+| 6 | It coordinates real agents | Verified | 116 answers of a local model, stored with their questions |
+| 7 | It generates a functional application | Verified | It was used by hand, outside the factory |
+| 8 | It runs it in a controlled environment | Verified | 538 executions in the sandbox, and the tests that try to escape from it |
+| 9 | It runs real tests | Verified | 192 in the last round, up to a real browser |
+| 10 | It records the results | Verified | The five rounds are stored, with the failures of each one |
+| 11 | It corrects errors when possible | Verified | Two pages corrected by the agent that wrote them, one in three attempts |
+| 12 | It generates documentation | Verified | README, user guide, technical guide, requirements, architecture and reports |
+| 13 | It delivers the source code | Verified | A package of 125 files |
+| 14 | The application works on its own | Verified | `make install`, `build`, `start`, `lint` and `test` in another folder |
+| 15 | The demonstration works from end to end | Verified, with help | The run was completed, but the platform was corrected and restarted while it went on. See below |
+| 16 | The documentation is professional | Written | Whoever reads it has the last word |
+| 17 | GitHub Actions runs the checks | **Not verified** | The workflow has never run on GitHub, because nothing was published. Its commands were run here, in a clean copy, except the search for secrets, which needs Docker |
+| 18 | The limitations are documented | Verified | [README](README.md#current-limitations), and the list below |
 
 ## Not verified
 
-- The workflow of GitHub Actions has never run on GitHub. Its syntax was checked.
-- OpenAI-compatible servers and Claude were only tested against a simulated server.
-- There is no Docker backend for the sandbox.
+- **A whole run without touching anything, with the final version.** The recorded one was also the test
+  of the platform. Its phases have all worked with a real model, but not in one go.
+- The workflow of GitHub Actions, on GitHub.
+- OpenAI-compatible servers and Claude: only tested against a simulated server.
+- The stops to approve the requirements and the architecture: tested with a scripted model, never used
+  in a real run.
+- Other specifications. The four real runs used the text of the demonstration.
+
+## Known defects
+
+- The generated finance application says that a category without expenses has one, in the report of
+  spending. Its total is right. No suite of the factory notices it.
+- There is no Docker backend for the sandbox, so generated code only runs on macOS.
+
+## Next steps
+
+1. Repeat the demonstration with the final version, without touching anything, and publish its result
+   whatever it is.
+2. Try specifications that are different from the finance manager.
+3. Check the numbers of each report against records that leave some group empty.

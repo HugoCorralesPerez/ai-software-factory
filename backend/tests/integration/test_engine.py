@@ -5,6 +5,7 @@ import zipfile
 
 import pytest
 
+from ai_factory.agents.profiles import AgentRole
 from ai_factory.config import Settings
 from ai_factory.domain.states import RunActivity, RunState, TaskStatus
 from ai_factory.orchestrator.context import RunContext
@@ -21,6 +22,7 @@ from tests.support.platform import make_context
 from tests.support.records import add_run
 
 AUTHORS = "backend/app/services/authors.py"
+BOOKS_TABLE = "backend/app/models/books.py"
 
 
 class Factory:
@@ -75,13 +77,19 @@ def test_a_run_survives_a_defect_and_a_restart(factory: Factory) -> None:
     assert (run.state, run.activity) == (RunState.DEVELOPING, RunActivity.INTERRUPTED)
     assert TaskStatus.RUNNING not in {task.status for task in journal.tasks()}
 
+    # Meanwhile the platform was updated, and a table that it accepted would not pass today.
+    files, wrong = ctx.bench.files, library.reference_code(BOOKS_TABLE).replace("Numeric", "String")
+    change = files.write(BOOKS_TABLE, wrong, author=AgentRole.BACKEND_DEVELOPER)
+    assert change is not None
+    journal.file_change(change, origin="agent", reason="Older rules", task_id=None)
+
     model.before_answering = lambda _: None
     ctx = factory.work(journal, model)
     run = journal.run()
     assert (run.state, run.error) == (RunState.COMPLETED, None)
     # One file was being written during the interruption, and another had to be corrected.
-    assert sorted(model.written.values())[-3:] == [1, 2, 2]
-    assert model.written[AUTHORS] == 2
+    assert sorted(model.written.values())[-4:] == [1, 2, 2, 2]
+    assert (model.written[AUTHORS], model.written[BOOKS_TABLE]) == (2, 2)
 
     assert {task.status for task in journal.tasks()} == {TaskStatus.COMPLETED}
     assert [(a.path, a.outcome) for a in journal.fix_attempts()] == [(AUTHORS, "fixed")]

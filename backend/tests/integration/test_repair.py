@@ -12,6 +12,7 @@ from ai_factory.orchestrator.project import Project
 from ai_factory.orchestrator.repair import repair_round
 from ai_factory.persistence.database import Database
 from ai_factory.quality.acceptance import AcceptancePlan
+from ai_factory.quality.failures import analyse
 from ai_factory.quality.pipeline import run_everything
 from ai_factory.quality.results import Report, SuiteName
 from ai_factory.quality.scenarios import AcceptanceDraft
@@ -86,6 +87,18 @@ def test_a_good_correction_is_kept(make_lab: Callable[..., Lab]) -> None:
     attempt = lab.bench.journal.fix_attempts()[0]
     assert (attempt.path, attempt.outcome) == (SERVICE, "fixed")
     assert "order" in attempt.failure
+
+
+def test_the_failures_are_read_again_after_each_correction(make_lab: Callable[..., Lab]) -> None:
+    lab = make_lab()
+    good = lab.spoil(SERVICE, "    return author\n", "    return Author()\n")
+    report = lab.test()
+    accused = {failure.suspects for failure in analyse(BLUEPRINT, lab.bench.files, report.failures)}
+    assert len(accused) > 1, "one defect that seems to be several"
+    lab.provider.will_answer(DIAGNOSIS, fenced(good))
+    result = repair_round(lab.bench, lab.project, report, iteration=1, attempts_allowed=3)
+    assert result.report.failures == []
+    assert [attempt.outcome for attempt in lab.bench.journal.fix_attempts()] == ["fixed"]
 
 
 def test_a_problem_only_a_browser_can_see(make_lab: Callable[..., Lab]) -> None:

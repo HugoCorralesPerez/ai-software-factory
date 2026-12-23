@@ -393,11 +393,33 @@ def _widget_lines(blueprint: Blueprint, page: Page) -> list[str]:
                 if report and widget.kind is WidgetKind.TABLE
                 else ""
             )
+            points = f". {_points(report)}" if report and widget.kind in _PLOTS else ""
             lines.append(
                 f'{shown_as[widget.kind]} "{widget.title}"{card}, from {origin}: '
-                f"{widget.description}"
+                f"{widget.description.rstrip('.')}{points}"
             )
     return lines
+
+
+_PLOTS = {
+    WidgetKind.BAR_CHART,
+    WidgetKind.LINE_CHART,
+    WidgetKind.DONUT_CHART,
+    WidgetKind.PROGRESS,
+}
+
+
+def _points(report: Report) -> str:
+    """Where the points of a chart are in the answer of its report."""
+    lists = [f.name for f in report.fields if f.type == "list"]
+    if lists:
+        return f"One for each item of data.{' or data.'.join(lists)}"
+    figures = ", ".join(
+        f'{{ label: "{naming.humanize(f.name)}", value: data.{f.name} }}'
+        for f in report.fields
+        if f.type in {"integer", "decimal"}
+    )
+    return f"The answer has no list, so write the points one by one, those that fit: {figures}"
 
 
 _PARAMETER_CONTROLS = {

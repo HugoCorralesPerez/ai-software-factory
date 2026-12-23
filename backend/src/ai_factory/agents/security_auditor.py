@@ -1,13 +1,12 @@
 """Security audit: automatic checks first, then a reader who looks for what they cannot see."""
 
-from ai_factory.agents.opinions import ask_opinion, opinions
+from ai_factory.agents.opinions import Reading, read_code, summary_of
 from ai_factory.agents.profiles import AgentRole
 from ai_factory.agents.workbench import Workbench, question
 from ai_factory.domain.blueprint import Blueprint, Entity
 from ai_factory.domain.errors import AgentOutputError
 from ai_factory.domain.requirements import RequirementsSpec
 from ai_factory.generator.units import schemas_unit, service_unit
-from ai_factory.persistence.models import Finding
 from ai_factory.quality.audit import Audit, Check, CheckStatus
 from ai_factory.security.scanner import advisories, runtime_checks, static_checks
 
@@ -45,25 +44,25 @@ def _read(
         for item in requirements.non_functional
         if item.category == "security"
     )
-    findings: list[Finding] = []
-    skipped = []
+    readings, skipped = [], []
     for entity in blueprint.entities:
-        opinion = _read_resource(bench, entity, rules, task_id)
-        if opinion is None:
+        reading = _read_resource(bench, entity, rules, task_id)
+        if reading is None:
             skipped.append(entity.resource)
         else:
-            findings += opinion
-    total = len(blueprint.entities)
-    detail = f"{total - len(skipped)} of {total} resources read"
+            readings.append(reading)
+    detail = f"{len(readings)} of {len(blueprint.entities)} resources read"
     if skipped:
         detail += f"; not read: {', '.join(skipped)}"
+    detail += summary_of(readings)
     status = CheckStatus.NOT_RUN if skipped else CheckStatus.PASSED
+    findings = [finding for reading in readings for finding in reading.findings]
     return Audit([Check("Reading of the data flow by a model", status, detail)], findings)
 
 
 def _read_resource(
     bench: Workbench, entity: Entity, rules: str, task_id: str | None
-) -> list[Finding] | None:
+) -> Reading | None:
     paths = [schemas_unit(entity).path, service_unit(entity).path]
     sources = {path: bench.files.read(path) for path in paths if bench.files.exists(path)}
     code = "\n\n".join(f"{path}:\n```python\n{text.strip()}\n```" for path, text in sources.items())
@@ -75,7 +74,6 @@ def _read_resource(
     )
     asked = question(ROLE, f"Security of {entity.resource}", prompt, task_id=task_id)
     try:
-        draft = ask_opinion(bench.gateway, asked, sources)
+        return read_code(bench.gateway, asked, sources)
     except AgentOutputError:
         return None
-    return opinions(ROLE, "logic", draft, sources)

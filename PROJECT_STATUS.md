@@ -22,8 +22,8 @@ Updated on 2026-12-23. Version 0.1.0, **not tagged yet**: the acceptance criteri
 
 - Unit tests of the backend, style and types pass (last commit).
 - Component tests and build of the interface passed. It has not changed since.
-- Whole runs with a scripted model, up to the package, passed before the last changes of the planner
-  and of the checks of the code. **They have to run again.**
+- The 128 integration tests pass on this computer: the sandbox, the suites, the correction loop, and
+  whole runs up to the package with a scripted model (2026-12-23).
 - The finance application was built once, file by file, with the local model `ornith-1.5:9b`, and
   passed the eight suites. That was a test bench, not a run of the platform.
 
@@ -41,13 +41,12 @@ has to be a new one**, from the beginning.
    and these places still say 22.12: both `package.json`, the `Makefile` of the template,
    `sandbox/toolchain.py` and `documents/manual.py`. The template changes, so `ai-factory setup` is
    needed again. Not during a run.
-3. Run the integration tests.
-4. New run of the demonstration, from the beginning. Unpack its package outside the factory and start
+3. New run of the demonstration, from the beginning. Unpack its package outside the factory and start
    it following its own README.
-5. Take the screenshots with `scripts/take-screenshots.py` (never executed yet), and write the results
+4. Take the screenshots with `scripts/take-screenshots.py` (never executed yet), and write the results
    in `README.md` and `docs/DEMO.md`.
-6. Give the changelog its version and date, and write the release notes.
-7. Check the 18 acceptance criteria one by one. Only then, the local tag `v0.1.0`.
+5. Give the changelog its version and date, and write the release notes.
+6. Check the 18 acceptance criteria one by one. Only then, the local tag `v0.1.0`.
 
 ## Not verified
 

@@ -12,9 +12,11 @@ from ai_factory.domain.requirements import RequirementsSpec
 from ai_factory.generator import typescript_tests
 from ai_factory.quality.journeys import journeys
 from ai_factory.quality.oracle import Scalar
+from ai_factory.quality.rehearsal import RESTART
 from ai_factory.quality.results import Case, CaseStatus, Report
 from ai_factory.quality.scenario_code import acceptance_path, locate_check, scenario_tests
 from ai_factory.quality.scenarios import AcceptanceDraft, CheckDraft, ScenarioDraft
+from ai_factory.quality.smoke import SURVIVES
 
 _TEST_NAME = re.compile(r'^test\("((?:[^"\\]|\\.)*)"', re.MULTILINE)
 
@@ -113,7 +115,8 @@ def interface_tests(blueprint: Blueprint) -> dict[str, tuple[str, ...]]:
     """What is tested of the interface, and the tests (``file::name``) that do it.
 
     ``Books: creates a book`` is proved by a component test, which is precise, and by the same
-    action in a browser against the real server, which is convincing.
+    action in a browser against the real server, which is convincing. The last ones need the whole
+    application: the screen of a phone and starting again.
     """
     return dict(_interface_tests(blueprint.model_dump_json()))
 
@@ -134,7 +137,10 @@ def _interface_tests(blueprint_json: str) -> tuple[tuple[str, tuple[str, ...]], 
                 if journey.name.startswith(f"{page.title}: ") and name.startswith(journey.proves)
             ]
             found.append((f"{page.title}: {name}", (f"{path}::{name}", *same)))
-    return tuple(found)
+    found += [
+        (journey.name, (journey.identity,)) for journey in journeys(blueprint) if journey.phone
+    ]
+    return (*found, (RESTART, (f"::{SURVIVES}",)))
 
 
 class Verdict(StrEnum):

@@ -17,7 +17,12 @@ from ai_factory.domain.requirements import (
 from ai_factory.quality.acceptance import AcceptancePlan, interface_tests
 from ai_factory.quality.failures import Failure
 from ai_factory.quality.oracle import Scalar
-from ai_factory.quality.rehearsal import review_acceptance, review_scenario, unproved_figures
+from ai_factory.quality.rehearsal import (
+    needs_scenario,
+    only_seen,
+    review_acceptance,
+    review_scenario,
+)
 from ai_factory.quality.scenario_code import acceptance_path, compile_acceptance
 from ai_factory.quality.scenarios import (
     AcceptanceDraft,
@@ -30,10 +35,11 @@ from ai_factory.workspace.files import Change
 ROLE = AgentRole.QA_ENGINEER
 
 _GUIDE = """\
-Decide how to prove each criterion. There are three ways; use one per criterion:
+Decide how to prove each criterion. There are three ways:
 
-1. "scenarios": calls to the real API that prove how the data behaves. It is the strongest proof: \
-prefer it. Each scenario starts with an empty database, so create first everything it needs.
+1. "scenarios": calls to the real API that prove how the data behaves. The criteria marked with \
+[scenario] need one. Each scenario starts with an empty database, so create first everything it \
+needs.
    - "operation": one of the operations listed above.
    - "record": for get, update and delete, the saved record they act on, like "$food". \
 Otherwise null.
@@ -45,9 +51,10 @@ by_category[category=Food].total. Calculate the expected values from the data yo
    - To prove that something is rejected, send the wrong value and expect 422 (invalid data), \
 409 (repeated, or still in use) or 404 (does not exist).
 2. "interface": behaviour that only exists on the screen, such as a dialog, a message or a chart. \
-Copy the exact names of the interface tests that prove it. They see that something is shown, not \
-whether its figures are right, so a criterion that expects a figure needs a scenario.
-3. "manual": what neither of them can prove, with the reason.
+Copy the exact names of the tests that prove it. A test proves only what its name says, on the \
+page of its name.
+3. "manual": what no test proves, with the reason. A criterion without a proof is better than a \
+criterion with a false one.
 
 Use the example values of the criterion and fixed dates. Keep scenarios short."""
 
@@ -113,7 +120,10 @@ def write_scenarios(
     prompt = "\n\n".join(
         [
             f"{requirement.id} {requirement.title}: {requirement.description}",
-            "Criteria:\n" + "\n".join(f"{c.id} {c.sentence}" for c in criteria),
+            "Criteria:\n"
+            + "\n".join(
+                f"{c.id}{' [scenario]' if needs_scenario(c) else ''} {c.sentence}" for c in criteria
+            ),
             f"The application stores and answers this:\n{describe_operations(blueprint)}",
             "Interface tests that exist:\n" + "\n".join(f"- {name}" for name in tests),
             _GUIDE,
@@ -131,14 +141,7 @@ def write_scenarios(
                 max_output_tokens=6000,
             ),
             AcceptanceDraft,
-            lambda draft: [
-                *review_acceptance(blueprint, draft, ids, tests),
-                *(
-                    f"{criterion} expects a figure, and interface tests do not check figures. "
-                    "Prove it with a scenario."
-                    for criterion in unproved_figures(draft, criteria)
-                ),
-            ],
+            lambda draft: review_proofs(blueprint, draft, criteria),
             choices={
                 "criterion": ids,
                 "tests": tests,
@@ -159,6 +162,22 @@ def write_scenarios(
         return draft
 
 
+def review_proofs(
+    blueprint: Blueprint, draft: AcceptanceDraft, criteria: list[AcceptanceCriterion]
+) -> list[str]:
+    """What is wrong with the proofs of the criteria of one requirement."""
+    return [
+        *review_acceptance(
+            blueprint, draft, [c.id for c in criteria], list(interface_tests(blueprint))
+        ),
+        *(
+            f"{criterion} depends on the data, and the tests of the interface use prepared data. "
+            "Prove it with a scenario."
+            for criterion in only_seen(draft, criteria)
+        ),
+    ]
+
+
 _NO_VALID_TEST = "The QA Engineer did not manage to write a valid test for it"
 
 
@@ -169,7 +188,7 @@ def keep_valid(
     kept = AcceptanceDraft(scenarios=[], interface=[], manual=[])
     ids = [criterion.id for criterion in criteria]
     if isinstance(draft, AcceptanceDraft):
-        unproved = unproved_figures(draft, criteria)
+        unproved = only_seen(draft, criteria)
         kept.scenarios = [
             s for s in draft.scenarios if s.criterion in ids and not review_scenario(blueprint, s)
         ]

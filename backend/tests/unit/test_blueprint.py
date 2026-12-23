@@ -13,6 +13,7 @@ from ai_factory.domain.blueprint import (
     FieldType,
     FilterDraft,
     InterfaceDraft,
+    Match,
     PageDraft,
     ReportDraft,
     ReportFieldDraft,
@@ -22,6 +23,7 @@ from ai_factory.domain.blueprint import (
     build_entities,
     build_pages,
     build_reports,
+    normalise_currency,
 )
 
 
@@ -169,6 +171,7 @@ def page(name: str, route: str, *widgets: WidgetDraft) -> PageDraft:
 def interface(*pages: PageDraft) -> InterfaceDraft:
     return InterfaceDraft(
         overview="A small web application",
+        currency=None,
         pages=list(pages),
         decisions=[
             DecisionDraft(title="Storage", decision="Use SQLite", rationale="Single user app")
@@ -215,3 +218,30 @@ def test_charts_need_a_report_behind_them() -> None:
     review = Review()
     build_pages(interface(page("Home", "/", widget("bar_chart", "expenses"))), entities, [], review)
     assert any("must take its data from a report" in issue for issue in review.issues)
+
+
+def test_the_filters_of_a_resource_always_have_a_place() -> None:
+    entities, _ = review_entities(
+        entity("Expense", field("note"), filters=[FilterDraft(field="note", match=Match.CONTAINS)])
+    )
+    review = Review()
+    pages = build_pages(
+        interface(page("Expenses", "/", widget("form", "Expense"), widget("table", "Expense"))),
+        entities,
+        [],
+        review,
+    )
+    assert [w.kind for w in pages[0].widgets] == ["filters", "form", "table"]
+    assert review.notes == ["Expenses: added the filters of expenses."]
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected", "noted"),
+    [("eur", "EUR", False), (None, None, False), ("none", None, False), ("euros", None, True)],
+)
+def test_only_real_currency_codes_are_kept(
+    raw: str | None, expected: str | None, noted: bool
+) -> None:
+    review = Review()
+    assert normalise_currency(raw, review) == expected
+    assert bool(review.notes) is noted

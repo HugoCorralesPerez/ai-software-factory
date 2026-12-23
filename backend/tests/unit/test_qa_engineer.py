@@ -81,9 +81,9 @@ def test_only_what_is_left_has_to_be_answered_again(database: Database, tmp_path
     provider = ScriptedProvider([spending_draft(), json.dumps(rest)])
     bench = make_bench(database, provider, tmp_path)
     draft = qa_engineer.write_scenarios(bench, BLUEPRINT, requirements, SPENDING)
-    correction = provider.requests[1].messages[-1].content
-    assert "Criterion AC-2.9 is missing" in correction
-    assert "AC-2.1" not in correction
+    [question] = provider.requests[1].messages
+    assert "Criterion AC-2.9 is missing" in question.content
+    assert "AC-2.1" not in question.content
     assert [s.criterion for s in draft.scenarios] == ["AC-2.1"]
     assert [i.criterion for i in draft.interface] == ["AC-2.9"]
 

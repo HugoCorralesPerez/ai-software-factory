@@ -102,7 +102,7 @@ def run_pytest(tools: ProjectTools, files: ProjectFiles) -> list[SuiteResult]:
     names = [SuiteName.BACKEND, SuiteName.ACCEPTANCE]
     content = _read_json(target)
     if content is None:
-        reason = f"Pytest did not finish: {_last_lines(execution)}"
+        reason = f"Pytest did not finish: {execution.last_words()}"
         return [
             SuiteResult.error(name, reason, duration_ms=execution.duration_ms) for name in names
         ]
@@ -196,7 +196,7 @@ def run_frontend_static(tools: ProjectTools) -> SuiteResult:
     duration = types.duration_ms + lint.duration_ms + style.duration_ms
     for execution in (types, lint, style):
         if execution.outcome != "exited":
-            return SuiteResult.error(name, _last_lines(execution), duration_ms=duration)
+            return SuiteResult.error(name, execution.last_words(), duration_ms=duration)
     try:
         diagnostics = json.loads(lint.stdout)["diagnostics"]
     except (json.JSONDecodeError, KeyError):
@@ -204,7 +204,7 @@ def run_frontend_static(tools: ProjectTools) -> SuiteResult:
         return SuiteResult.error(name, reason, duration_ms=duration)
     wrong_types = _type_errors(types)
     if types.exit_code != 0 and not wrong_types:
-        return SuiteResult.error(name, _last_lines(types), duration_ms=duration)
+        return SuiteResult.error(name, types.last_words(), duration_ms=duration)
     smells: dict[str, list[tuple[int, str]]] = {}
     for item in diagnostics:
         labels = item.get("labels") or [{}]
@@ -256,7 +256,7 @@ def run_vitest(tools: ProjectTools, files: ProjectFiles) -> SuiteResult:
     )
     content = _read_json(target)
     if content is None:
-        reason = f"Vitest did not finish: {_last_lines(execution)}"
+        reason = f"Vitest did not finish: {execution.last_words()}"
         return SuiteResult.error(name, reason, duration_ms=execution.duration_ms)
     cases: list[Case] = []
     for file in content["testResults"]:
@@ -429,9 +429,3 @@ def _read_json(path: Path) -> dict[str, Any] | None:
 def _first_lines(text: str, limit: int = 3) -> str:
     lines = [line.strip() for line in text.strip().splitlines() if line.strip()]
     return "\n".join(lines[:limit])[:600]
-
-
-def _last_lines(execution: Execution) -> str:
-    lines = [line for line in execution.output.splitlines() if line.strip()]
-    tail = " / ".join(line.strip() for line in lines[-3:])[:400]
-    return f"{execution.explain()}. {tail}" if tail else execution.explain()

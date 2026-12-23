@@ -48,8 +48,9 @@ belongs to select().
 .where(Model.date >= start, Model.date < end).
 - A row for each day: group by the date column as it is. For each month: group by \
 func.strftime("%Y-%m", Model.date).
-- A row for every category, also for those without records: select from the category with \
-outerjoin, and put the conditions about the other table inside the join."""
+- A row for every category, also for those without records: select from the category, and put the \
+conditions about the other table inside the join: \
+.outerjoin(Model, and_(Model.category_id == Category.id, Model.date >= start, Model.date < end))."""
 
 FORM_KIT = """\
 import { ... } from "../ui" (from src/pages/ it is "../components/ui"):

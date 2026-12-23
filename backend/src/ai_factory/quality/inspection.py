@@ -21,6 +21,10 @@ _FORBIDDEN_PYTHON = {
     ),
     r"\btext\s*\(\s*f?[\"']": "Do not write raw SQL; use SQLAlchemy expressions.",
     r"#\s*(noqa|type:\s*ignore)": "Fix the problem instead of silencing the checker.",
+    r"\w\)?\s&\s": (
+        "Join conditions with and_(first, second). Python applies & before == and <, so it says "
+        "something else."
+    ),
 }
 _FORBIDDEN_TSX = {
     r"dangerouslySetInnerHTML": "Never insert raw HTML.",
@@ -100,7 +104,7 @@ def _ruff_problems(result: Execution) -> list[str]:
     try:
         found = json.loads(result.stdout or "[]")
     except json.JSONDecodeError:
-        return [f"The linter failed: {result.explain()}"]
+        return [f"The linter failed: {result.last_words()}"]
     return [
         f"Line {item['location']['row']}: {item['message']} ({item['code'] or 'syntax error'})"
         for item in found
@@ -112,7 +116,7 @@ def _probe_problems(result: Execution) -> list[str]:
         if line.startswith("PROBE "):
             problems: list[str] = json.loads(line.removeprefix("PROBE "))
             return problems
-    return [f"The module could not be checked: {result.explain()}"]
+    return [f"The module could not be checked: {result.last_words()}"]
 
 
 def _check_tsx(tools: ProjectTools, unit: FileUnit) -> list[str]:
@@ -137,7 +141,7 @@ def tsc_problems(result: Execution, path: str) -> list[str]:
             # Indented lines explain the error above; the first ones are the useful ones.
             problems[-1] += f"\n{line.rstrip()}"
     if not problems and result.outcome != "exited":
-        return [f"The compiler did not finish: {result.explain()}"]
+        return [f"The compiler did not finish: {result.last_words()}"]
     return problems
 
 
@@ -145,7 +149,7 @@ def _oxlint_problems(result: Execution) -> list[str]:
     try:
         found = json.loads(result.stdout or "{}").get("diagnostics", [])
     except json.JSONDecodeError:
-        return [f"The linter failed: {result.explain()}"]
+        return [f"The linter failed: {result.last_words()}"]
     problems = []
     for item in found:
         labels = item.get("labels") or [{}]

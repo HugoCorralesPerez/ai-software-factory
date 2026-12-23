@@ -92,6 +92,12 @@ class Execution:
         }
         return reasons.get(self.outcome, f"exit code {self.exit_code}")
 
+    def last_words(self) -> str:
+        """The same with the end of what the program printed, for failures that nobody expected."""
+        lines = [line.strip() for line in self.output.splitlines() if line.strip()]
+        tail = " / ".join(lines[-3:])[:400]
+        return f"{self.explain()}. {tail}" if tail else self.explain()
+
 
 @dataclass(frozen=True)
 class SandboxCapabilities:

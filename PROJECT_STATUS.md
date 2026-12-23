@@ -21,6 +21,7 @@ Updated on 2026-12-23. Version 0.1.0, **not tagged yet**: the acceptance criteri
 ## What is verified
 
 - Unit tests of the backend, style and types pass (last commit).
+- `scripts/setup.sh` and `scripts/start.sh` work from a clean copy of the repository.
 - Component tests and build of the interface passed. It has not changed since.
 - The 128 integration tests pass on this computer: the sandbox, the suites, the correction loop, and
   whole runs up to the package with a scripted model (2026-12-23).
@@ -49,5 +50,4 @@ The run that will be published is the second one, from the beginning, started on
 
 - The workflow of GitHub Actions has never run on GitHub. Its syntax was checked.
 - OpenAI-compatible servers and Claude were only tested against a simulated server.
-- `scripts/*.sh` have not been executed from a clean copy.
 - There is no Docker backend for the sandbox.

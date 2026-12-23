@@ -77,7 +77,9 @@ def format_file(tools: ProjectTools, unit: FileUnit) -> None:
     if unit.kind.is_backend:
         path = unit.path.removeprefix("backend/")
         tools.ruff("Format", "format", "--quiet", path)
-        tools.ruff("Tidy up imports", "check", "--fix", "--quiet", "--select", "I,F401", path)
+        # `class Kind(str, Enum)` has one modern spelling, StrEnum. No need to ask a model for it.
+        corrections = ("--fix", "--unsafe-fixes", "--quiet", "--select", "I,F401,UP042")
+        tools.ruff("Tidy up imports", "check", *corrections, path)
         tools.ruff("Format", "format", "--quiet", path)
     else:
         path = unit.path.removeprefix("frontend/")

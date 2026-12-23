@@ -49,6 +49,8 @@ BACKEND_DEFECTS = [
     ("services/books.py", 'raise NotFoundError("Book not found")', "return None", "must raise NotFoundError"),
     ("services/books.py", "Book.acquired_on >= acquired_on_from", "Book.bought_on >= acquired_on_from", "bought_on"),
     ("services/reports/collection_value.py", "total or Decimal(0)", "total", "fails on an empty database"),
+    ("services/books.py", "return list(db.scalars(query))", "return []", "must return the stored records"),
+    ("services/reports/monthly_acquisitions.py", "author=name", "author=name.title", "when there are records"),
     ("services/authors.py", "def delete_author", "def remove_author", "must define the function delete_author"),
     ("services/authors.py", "from sqlalchemy import select", "from sqlalchemy import selekt", "cannot be imported"),
 ]  # fmt: skip

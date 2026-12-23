@@ -3,14 +3,15 @@
 Usage: python probe.py '<json request>'   (current directory: the backend of the project)
 
 Imports the module, compares names, columns, fields and signatures with what the blueprint says and
-calls the functions once against an empty in-memory database. Prints a JSON list of problems, each
-one written for the developer who has to fix it.
+calls the functions, first with an empty database and then with a few records. Prints a JSON list of
+problems, each one written for the developer who has to fix it.
 
 This file only depends on the packages of the generated application, never on the platform.
 """
 
 # ruff: noqa: T201, PLC0415 - a standalone script that reports through its output
 
+import contextlib
 import importlib
 import inspect
 import json
@@ -108,32 +109,53 @@ def check_functions(module: Any, request: Request) -> list[str]:
             inspect.signature(function).bind(*positional, **dict.fromkeys(call["keywords"]))
         except TypeError as error:
             problems.append(f"{name} does not accept the agreed arguments: {error}.")
-    return problems or _call_on_empty_database(module, request)
+    return problems or _call_functions(module, request)
 
 
-def _call_on_empty_database(module: Any, request: Request) -> list[str]:
+def _call_functions(module: Any, request: Request) -> list[str]:
     from app.core.database import Base, build_engine
+
+    with build_engine("sqlite://").connect() as connection:
+        Base.metadata.create_all(connection)
+        problems = _problems_of(module, request["calls"], connection, "on an empty database")
+        if problems:
+            return problems
+        _store(request["records"], Base.metadata.tables, connection)
+        return _problems_of(
+            module, request["calls_with_records"], connection, "when there are records"
+        )
+
+
+def _problems_of(
+    module: Any, calls: list[dict[str, Any]], connection: Any, situation: str
+) -> list[str]:
     from app.core.errors import NotFoundError
     from sqlalchemy.orm import Session
 
-    engine = build_engine("sqlite://")
     problems = []
-    with engine.connect() as connection:
-        Base.metadata.create_all(connection)
-        for call in request["calls"]:
-            function = getattr(module, call["function"])
-            shown = f"{call['function']}({', '.join(['db', *map(repr, call['args'])])}, ...)"
-            with Session(connection) as db:
-                try:
-                    result = function(db, *call["args"], **_typed(call["keywords"]))
-                except NotFoundError:
-                    if call["expect"] != "not_found":
-                        problems.append(f"{shown} raised NotFoundError on an empty database.")
-                except Exception:
-                    problems.append(f"{shown} fails on an empty database:\n{_own_frames()}")
-                else:
-                    problems += _judge(shown, result, call["expect"])
+    for call in calls:
+        function = getattr(module, call["function"])
+        shown = f"{call['function']}({', '.join(['db', *map(repr, call['args'])])}, ...)"
+        with Session(connection) as db:
+            try:
+                result = function(db, *call["args"], **_typed(call["keywords"]))
+            except NotFoundError:
+                if call["expect"] != "not_found":
+                    problems.append(f"{shown} raised NotFoundError {situation}.")
+            except Exception:
+                problems.append(f"{shown} fails {situation}:\n{_own_frames()}")
+            else:
+                problems += _judge(shown, result, call["expect"])
     return problems
+
+
+def _store(records: list[dict[str, Any]], tables: Any, connection: Any) -> None:
+    from sqlalchemy.exc import IntegrityError
+
+    for record in records:
+        # Two samples may be equal in something that has to be unique. One of them is enough.
+        with contextlib.suppress(IntegrityError):
+            connection.execute(tables[record["table"]].insert().values(_typed(record["values"])))
 
 
 def _judge(shown: str, result: Any, expect: str) -> list[str]:
@@ -141,6 +163,9 @@ def _judge(shown: str, result: Any, expect: str) -> list[str]:
         return [f"{shown} must raise NotFoundError when the record does not exist."]
     if expect == "empty_list":
         return [] if result == [] else [f"{shown} must return an empty list, not {result!r}."]
+    if expect == "records":
+        right = isinstance(result, list) and result
+        return [] if right else [f"{shown} must return the stored records, not {result!r}."]
     found = type(result).__name__
     return [] if found == expect else [f"{shown} must return {expect}, not {found}."]
 

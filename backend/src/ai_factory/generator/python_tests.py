@@ -91,6 +91,9 @@ def _factory_value(field: EntityField, *, vary: bool) -> str:
                 return "_day(number)"
             case FieldType.MONTH:
                 return "_month(number)"
+            case FieldType.ENUM:
+                options = field.enum_values
+                return f"{string_list(options)}[number % {len(options)}]"
             case FieldType.INTEGER | FieldType.DECIMAL if field.maximum is None:
                 return f"{literal(samples.number_sample(field))} + number"
             case _:

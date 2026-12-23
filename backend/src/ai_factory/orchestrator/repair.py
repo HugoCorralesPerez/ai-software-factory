@@ -57,12 +57,10 @@ def repair_round(
         bench.journal.event(
             "fix", f"No file written by an agent explains these failures: {names}", level="warning"
         )
-    for group in _groups(failures):
-        # An earlier repair of this round may have solved it already.
-        pending = [f for f in group if _still_fails(report, f.case)]
-        if not pending:
-            continue
+    seen: set[str] = set()
+    while pending := _next_group(bench, project, report, seen):
         signature = _signature(pending)
+        seen.add(signature)
         earlier = [a for a in bench.journal.fix_attempts() if a.signature == signature]
         if len(earlier) >= attempts_allowed:
             bench.journal.event(
@@ -102,6 +100,17 @@ def _groups(failures: list[Failure]) -> list[list[Failure]]:
         if failure.suspects:
             groups.setdefault(failure.suspects, []).append(failure)
     return sorted(groups.values(), key=lambda group: len(group[0].suspects))
+
+
+def _next_group(
+    bench: Workbench, project: Project, report: Report, seen: set[str]
+) -> list[Failure]:
+    """The next failures to correct, read again from the last results.
+
+    A correction can solve the tests of another file, or show what was behind their first error.
+    """
+    groups = _groups(analyse(project.blueprint, bench.files, report.failures))
+    return next((group for group in groups if _signature(group) not in seen), [])
 
 
 def _signature(failures: list[Failure]) -> str:

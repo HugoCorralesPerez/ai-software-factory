@@ -211,7 +211,7 @@ You need a Mac with Apple silicon and:
 Python is not in the list because uv downloads its own.
 
 ```bash
-git clone <address of this repository>
+git clone https://github.com/HugoCorralesPerez/ai-software-factory.git
 cd ai-software-factory
 make setup
 ```

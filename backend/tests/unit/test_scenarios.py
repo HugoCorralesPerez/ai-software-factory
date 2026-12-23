@@ -274,6 +274,13 @@ def test_scenarios_become_readable_tests() -> None:
         assert line in code
 
 
+def test_only_the_records_that_are_needed_are_saved() -> None:
+    """Seen in a real run: the linter found variables that no step used."""
+    code = compiled(scenario(ADD_AUTHOR, ADD_BOOK, REPORT))
+    assert "ursula_id = response" in code
+    assert "book_id = response" not in code
+
+
 def test_the_contract_is_described_with_its_rules() -> None:
     text = describe_operations(BLUEPRINT)
     assert "status (available | borrowed | lost)" in text

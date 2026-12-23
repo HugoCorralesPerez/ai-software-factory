@@ -61,7 +61,11 @@ def _may_correct(ctx: RunContext) -> bool:
 
 
 def prepare_acceptance(ctx: RunContext) -> None:
-    """Decide how to prove each criterion and write those tests. Only the first time."""
+    """Decide how to prove each criterion, only the first time, and write those tests.
+
+    The tests come out of the scenarios, so they are the same every time, unless the platform is a
+    newer version that writes them better.
+    """
     project, journal = ctx.project, ctx.journal
     task_id = project.task_id("QA-1")
     written = all(
@@ -71,9 +75,8 @@ def prepare_acceptance(ctx: RunContext) -> None:
     )
     outdated = {} if written else _outdated_proofs(ctx)
     missing = [r for r in project.requirements.functional if r.id not in project.acceptance.drafts]
-    if not missing and written:
-        return
-    if task_id:
+    settled = written and not missing
+    if task_id and not settled:
         journal.set_task_status(task_id, TaskStatus.RUNNING)
     for requirement in missing:
         ctx.stop.check()
@@ -92,7 +95,7 @@ def prepare_acceptance(ctx: RunContext) -> None:
     journal.file_changes(
         changes, origin="agent", reason="Acceptance tests of the requirements", task_id=task_id
     )
-    if task_id:
+    if task_id and not settled:
         journal.set_task_status(task_id, TaskStatus.COMPLETED, summary=_acceptance_summary(project))
 
 
@@ -146,6 +149,12 @@ def _acceptance_summary(project: Project) -> str:
     unproved = total - len(api | screen)
     text = f"{len(api)} criteria proved through the API and {len(screen)} through the interface"
     return f"{text}; {unproved} of {total} without an automatic proof"
+
+
+def run_after_a_pause(ctx: RunContext) -> Report:
+    """The results of before are not trusted: the platform and the tests may be newer."""
+    prepare_acceptance(ctx)
+    return run_every_suite(ctx, trigger="resumed")
 
 
 def run_every_suite(ctx: RunContext, *, trigger: str) -> Report:
@@ -267,7 +276,7 @@ def _covers(case: Case, task: PlannedTask) -> bool:
 def fix(ctx: RunContext) -> Step:
     """Rounds of corrections until one changes something or there is nothing left to try."""
     limits = ctx.options.limits
-    report = ctx.report or run_every_suite(ctx, trigger="resumed")
+    report = ctx.report or run_after_a_pause(ctx)
     changed, revisions = False, len(ctx.project.acceptance.revisions)
     while not changed and _may_correct(ctx):
         ctx.stop.check()
@@ -364,7 +373,7 @@ def _repair_finding(ctx: RunContext, report: Report, finding: Finding, iteration
 def audit(ctx: RunContext) -> Step:
     """Tools look at everything every time; the model reads the code once."""
     project, journal = ctx.project, ctx.journal
-    report = ctx.report or run_every_suite(ctx, trigger="resumed")
+    report = ctx.report or run_after_a_pause(ctx)
     first = journal.artifact("audit") is None
     keep = () if first else (OPINION,)
     build = report.suite(SuiteName.BUILD)

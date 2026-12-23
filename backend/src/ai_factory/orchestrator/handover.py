@@ -14,7 +14,7 @@ from ai_factory.domain.blueprint import Blueprint
 from ai_factory.domain.states import RunState, TaskStatus
 from ai_factory.domain.technologies import STACK
 from ai_factory.orchestrator.context import RunContext, Step
-from ai_factory.orchestrator.verification import run_every_suite
+from ai_factory.orchestrator.verification import run_after_a_pause
 from ai_factory.persistence.models import Application, Run
 from ai_factory.quality.acceptance import CriterionResult, verify_criteria
 from ai_factory.quality.e2e import pictures_dir
@@ -30,7 +30,7 @@ def document(ctx: RunContext) -> Step:
     task_id = project.task_id("DOC-1")
     if task_id:
         journal.set_task_status(task_id, TaskStatus.RUNNING)
-    report = ctx.report or run_every_suite(ctx, trigger="resumed")
+    report = ctx.report or run_after_a_pause(ctx)
     criteria = _criteria(ctx, report)
     guide = write_guide(ctx.bench, project.blueprint, project.requirements, task_id=task_id)
     pictures = _add_pictures(ctx, project.blueprint)
@@ -111,7 +111,7 @@ def release(ctx: RunContext) -> Step:
     task_id = project.task_id("REL-1")
     if task_id:
         journal.set_task_status(task_id, TaskStatus.RUNNING)
-    report = ctx.report or run_every_suite(ctx, trigger="resumed")
+    report = ctx.report or run_after_a_pause(ctx)
     passed = _check_gates(ctx, report)
     run = journal.run()
     target = ctx.settings.deliveries_dir / f"{project.blueprint.slug}-{run.id}.zip"

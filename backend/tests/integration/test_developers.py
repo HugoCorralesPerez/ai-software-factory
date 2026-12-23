@@ -18,6 +18,7 @@ from tests.support.requirements import REQUIREMENTS
 pytestmark = [pytest.mark.sandbox, pytest.mark.toolchain]
 
 FORM = "frontend/src/components/authors/AuthorForm.tsx"
+MODEL = "backend/app/models/books.py"
 BLUEPRINT = library.load_blueprint()
 
 
@@ -55,6 +56,22 @@ def test_careless_imports_do_not_cost_an_answer(
 
     assert len(provider.requests) == 1
     assert project.read(FORM) == good
+
+
+def test_nor_do_they_in_the_backend(
+    project: ProjectFiles, database: Database, make_tools: Callable[[Path], ProjectTools]
+) -> None:
+    good = project.read(MODEL)
+    forgetful = good.replace("from decimal import Decimal\n", "").replace("Numeric, ", "")
+    assert forgetful != good
+    provider = ScriptedProvider([f"```python\n{forgetful}```"])
+    bench = make_bench(database, provider, project.root, tools=make_tools(project.root))
+    unit = next(unit for unit in all_units(BLUEPRINT) if unit.path == MODEL)
+
+    write_file(bench, Order(blueprint=BLUEPRINT, requirements=REQUIREMENTS, unit=unit))
+
+    assert len(provider.requests) == 1
+    assert project.read(MODEL) == good
 
 
 def test_a_mistake_is_explained_to_the_author(

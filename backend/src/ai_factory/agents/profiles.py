@@ -98,7 +98,11 @@ PROFILES: dict[AgentRole, AgentProfile] = {
             kind=AgentKind.HYBRID,
             mission="Split the blueprint into tasks with owners, priorities and dependencies.",
             inputs=("Requirements document", "Application blueprint"),
-            outputs=("Task graph", "Traceability from criteria to tasks"),
+            outputs=(
+                "Task graph",
+                "Traceability from criteria to tasks",
+                "Notes for the developers",
+            ),
             tools=(_MODEL, "Dependency graph"),
             success_criteria=(
                 "Every file of the blueprint belongs to exactly one task",

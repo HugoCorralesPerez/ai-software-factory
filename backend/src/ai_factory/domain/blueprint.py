@@ -576,6 +576,7 @@ def build_entities(draft: DataModelDraft, review: Review) -> list[Entity]:
 
     for duplicated in _duplicates(e.name for e in entities):
         review.issues.append(f"Entity '{duplicated}' is defined more than once.")
+    _check_worth_storing(entities, review)
     _check_reference_cycles(entities, review)
     return entities
 
@@ -719,6 +720,16 @@ def _build_filters(entity: Entity, drafts: list[FilterDraft], review: Review) ->
         if candidate not in filters:
             filters.append(candidate)
     return filters
+
+
+def _check_worth_storing(entities: list[Entity], review: Review) -> None:
+    for entity in entities:
+        if entity.fields and all(f.type is FieldType.MONTH for f in entity.fields):
+            review.issues.append(
+                f"Entity '{entity.name}' only holds a month. People do not create months, they "
+                "choose one in a filter or in a report. Remove this entity, and give a field of "
+                "type month to the records that belong to a month."
+            )
 
 
 def _check_reference_cycles(entities: list[Entity], review: Review) -> None:

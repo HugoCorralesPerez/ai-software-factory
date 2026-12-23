@@ -115,6 +115,13 @@ def test_problems_only_the_author_can_solve_are_reported(bad: FieldDraft, fragme
     assert any(fragment in issue for issue in review.issues)
 
 
+def test_a_choice_on_the_screen_is_not_something_to_store() -> None:
+    budget = entity("Budget", field("month", "month"), field("amount", "decimal"))
+    _, review = review_entities(budget, entity("Month", field("month", "month")))
+    assert len(review.issues) == 1
+    assert review.issues[0].startswith("Entity 'Month' only holds a month.")
+
+
 def test_circular_references_are_rejected() -> None:
     _, review = review_entities(
         entity("Author", field("name"), field("book", "reference", references="Book")),

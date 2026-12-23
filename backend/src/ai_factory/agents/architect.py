@@ -31,7 +31,9 @@ from ai_factory.security.injection import as_data
 ROLE = AgentRole.ARCHITECT
 
 DATA_MODEL_GUIDE = """\
-Design the entities: what the user creates and the application stores.
+Design the entities: what the user creates and the application stores. What people only choose on \
+the screen, such as the month they look at, is not an entity. Give each entity the fields that the \
+requirements need and no others: every extra field is one more thing to fill in.
 
 - Field types: string (short text), text (long text), integer, decimal (money and measures), \
 boolean, date (a day), datetime, month (a calendar month, "YYYY-MM"), enum (one of a fixed list; \

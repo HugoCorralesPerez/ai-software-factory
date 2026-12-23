@@ -224,7 +224,15 @@ def test_every_criterion_needs_one_kind_of_proof() -> None:
     assert "Criterion AC-1.3 is missing" in issues
     assert "AC-9.9 is not one of the criteria" in issues
     assert "no interface test called 'invented'" in issues
-    assert "AC-1.1 cannot need a manual check" in issues
+    assert [item.criterion for item in draft.manual] == ["AC-9.9"]
+
+
+def test_a_rejection_has_no_values_to_check() -> None:
+    """Seen in a real run: a right scenario sent back because it also checked the refused value."""
+    check = CheckDraft(path="name", equals="")
+    refused = {"operation": "create_author", "record": None, "save_as": None, "checks": [check]}
+    assert StepDraft(values=[], expect_status=422, **refused).checks == []
+    assert StepDraft(values=[], expect_status=201, **refused).checks == [check]
 
 
 def compiled(*scenarios: ScenarioDraft) -> str:

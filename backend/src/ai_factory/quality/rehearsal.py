@@ -38,11 +38,6 @@ def review_acceptance(
     issues = [f"Criterion {c} is missing." for c in criteria if c not in mentioned]
     issues += [f"{c} is not one of the criteria." for c in sorted(mentioned - set(criteria))]
     issues += [
-        f"{m.criterion} cannot need a manual check and be proved by a test at the same time."
-        for m in draft.manual
-        if m.criterion in proved
-    ]
-    issues += [
         f"{item.criterion}: there is no interface test called '{name}'. Copy the exact name."
         for item in draft.interface
         for name in item.tests

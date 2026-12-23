@@ -7,9 +7,9 @@ readable test that belongs to the generated project (see ``scenario_code``).
 
 import re
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import Annotated, Any, Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from ai_factory.domain import naming
 from ai_factory.domain.blueprint import Blueprint, EntityField
@@ -37,6 +37,12 @@ class StepDraft(Draft):
     save_as: str | None
     checks: Annotated[list[CheckDraft], Field(max_length=8)]
 
+    @model_validator(mode="after")
+    def _only_an_answer_with_content_has_values(self) -> Self:
+        if self.expect_status == 204 or self.expect_status >= 400:
+            self.checks = []
+        return self
+
 
 class ScenarioDraft(Draft):
     criterion: CriterionId
@@ -60,6 +66,13 @@ class AcceptanceDraft(Draft):
     scenarios: Annotated[list[ScenarioDraft], Field(max_length=6)]
     interface: Annotated[list[InterfaceEvidenceDraft], Field(max_length=6)]
     manual: Annotated[list[ManualCheckDraft], Field(max_length=6)]
+
+    @model_validator(mode="after")
+    def _a_proof_is_enough(self) -> Self:
+        """What a test proves needs no manual check, and an excuse beside a proof says nothing."""
+        proved = {s.criterion for s in self.scenarios} | {i.criterion for i in self.interface}
+        self.manual = [item for item in self.manual if item.criterion not in proved]
+        return self
 
 
 # Names and paths ----------------------------------------------------------------------------------

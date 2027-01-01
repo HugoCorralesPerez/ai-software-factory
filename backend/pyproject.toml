@@ -6,8 +6,8 @@ requires-python = ">=3.12"
 dynamic = ["version"]
 dependencies = [
   "alembic>=1.20,<2",
-  "fastapi>=0.168,<0.200",
-  "httpx2>=2.18,<3",
+  "fastapi>=0.170.1,<0.200",
+  "httpx2>=2.18.4,<3",
   "playwright>=1.66,<2",
   "psutil>=7.2,<8",
   "pydantic>=2.14,<3",
@@ -36,7 +36,7 @@ dev = [
 ]
 
 [build-system]
-requires = ["hatchling>=1.27"]
+requires = ["hatchling>=1.33.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.version]
